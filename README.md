@@ -9,7 +9,7 @@ This package mirrors the current AppActor Flutter SDK surface as closely as poss
 - Android `minSdk 26`
 - Native dependencies:
   - iOS `AppActorPlugin 0.0.1`
-  - Android `com.appactor:appactor-plugin:0.0.1`
+  - Android `com.appactor.sdk:appactor-plugin:0.0.1`
 
 ## Installation
 
