@@ -7,7 +7,7 @@ The React Native SDK mirrors the current Flutter and native AppActor attribute s
 Use `setAttribute()`, `setAttributes()`, and `unsetAttribute()` for app-defined custom fields:
 
 ```ts
-import { AppActor, AppActorAttributeValue } from 'appactor-react-native';
+import { AppActor, AppActorAttributeValue } from '@appactor/react-native';
 
 await AppActor.instance.setAttributes({
   plan: 'pro',

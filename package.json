@@ -1,5 +1,5 @@
 {
-  "name": "appactor-react-native",
+  "name": "@appactor/react-native",
   "version": "0.0.1",
   "description": "AppActor React Native SDK — server-authoritative in-app purchase management for iOS and Android.",
   "main": "./lib/module/index.js",
@@ -59,6 +59,7 @@
   },
   "homepage": "https://github.com/appactor/appactor-react-native-sdk#readme",
   "publishConfig": {
+    "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "dependencies": {
@@ -121,7 +122,7 @@
   "jest": {
     "preset": "@react-native/jest-preset",
     "moduleNameMapper": {
-      "^appactor-react-native$": "<rootDir>/src/index.tsx"
+      "^@appactor/react-native$": "<rootDir>/src/index.tsx"
     },
     "modulePathIgnorePatterns": [
       "<rootDir>/example/node_modules",

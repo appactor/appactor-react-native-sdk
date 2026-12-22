@@ -11,7 +11,7 @@
     "build:ios": "react-native build-ios --mode Debug"
   },
   "dependencies": {
-    "appactor-react-native": "workspace:*",
+    "@appactor/react-native": "workspace:*",
     "react": "19.3.0",
     "react-native": "0.89.1"
   },

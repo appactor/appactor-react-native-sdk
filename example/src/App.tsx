@@ -22,7 +22,7 @@ import {
   AppActorAsaDiagnostics,
   AppActorCustomerInfo,
   AppActorOfferings,
-} from 'appactor-react-native';
+} from '@appactor/react-native';
 
 const EXAMPLE_API_KEY = 'pk_YOUR_PUBLIC_API_KEY';
 

@@ -73,7 +73,7 @@ jobs:
       - name: Run ModuleVisibilityTest without the example build cache
         working-directory: example/android
         run: |
-          ./gradlew :appactor-react-native:testDebugUnitTest --no-daemon --refresh-dependencies --no-build-cache --rerun-tasks
+          ./gradlew :appactor_react-native:testDebugUnitTest --no-daemon --refresh-dependencies --no-build-cache --rerun-tasks
           find ../../android/build -name 'TEST-*.ModuleVisibilityTest.xml' -print -quit | grep -q .
       - name: Build example for Android
         env:

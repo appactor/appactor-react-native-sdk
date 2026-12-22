@@ -5,6 +5,30 @@ __metadata:
   version: 8
   cacheKey: 10c0
 
+"@appactor/react-native@workspace:*, @appactor/react-native@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "@appactor/react-native@workspace:."
+  dependencies:
+    "@babel/core": "npm:^7.25.2"
+    "@jest/globals": "npm:^29.7.0"
+    "@react-native/babel-preset": "npm:0.89.1"
+    "@react-native/jest-preset": "npm:0.89.1"
+    "@types/react": "npm:^19.2.0"
+    base64-js: "npm:^1.5.1"
+    del-cli: "npm:^7.0.0"
+    jest: "npm:^29.7.0"
+    oxlint: "npm:1.98.0"
+    react: "npm:19.3.0"
+    react-native: "npm:0.89.1"
+    react-native-builder-bob: "npm:^0.41.0"
+    turbo: "npm:^2.8.21"
+    typescript: "npm:^6.0.2"
+  peerDependencies:
+    react: ">=19.2.0"
+    react-native: ">=0.85.0"
+  languageName: unknown
+  linkType: soft
+
 "@ark/schema@npm:0.56.0":
   version: 0.56.0
   resolution: "@ark/schema@npm:0.56.0"
@@ -2956,6 +2980,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "appactor-react-native-example@workspace:example"
   dependencies:
+    "@appactor/react-native": "workspace:*"
     "@babel/core": "npm:^7.25.2"
     "@babel/preset-env": "npm:^7.25.3"
     "@babel/runtime": "npm:^7.25.0"
@@ -2967,36 +2992,11 @@ __metadata:
     "@react-native/metro-config": "npm:0.89.1"
     "@react-native/typescript-config": "npm:0.89.1"
     "@types/react": "npm:^19.2.0"
-    appactor-react-native: "workspace:*"
     jest: "npm:^29.7.0"
     react: "npm:19.3.0"
     react-native: "npm:0.89.1"
     react-native-builder-bob: "npm:^0.41.0"
     react-native-monorepo-config: "npm:^0.3.3"
-  languageName: unknown
-  linkType: soft
-
-"appactor-react-native@workspace:*, appactor-react-native@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "appactor-react-native@workspace:."
-  dependencies:
-    "@babel/core": "npm:^7.25.2"
-    "@jest/globals": "npm:^29.7.0"
-    "@react-native/babel-preset": "npm:0.89.1"
-    "@react-native/jest-preset": "npm:0.89.1"
-    "@types/react": "npm:^19.2.0"
-    base64-js: "npm:^1.5.1"
-    del-cli: "npm:^7.0.0"
-    jest: "npm:^29.7.0"
-    oxlint: "npm:1.98.0"
-    react: "npm:19.3.0"
-    react-native: "npm:0.89.1"
-    react-native-builder-bob: "npm:^0.41.0"
-    turbo: "npm:^2.8.21"
-    typescript: "npm:^6.0.2"
-  peerDependencies:
-    react: ">=19.2.0"
-    react-native: ">=0.85.0"
   languageName: unknown
   linkType: soft
 
