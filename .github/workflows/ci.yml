@@ -1,0 +1,116 @@
+name: CI
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - run: yarn lint
+
+      - name: Typecheck files
+        run: yarn typecheck
+
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Run unit tests
+        run: yarn test --ci --maxWorkers=2 --coverage
+
+  build-library:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Build package
+        run: yarn prepare
+
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - run: yarn install --immutable
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: zulu
+          java-version: '17'
+      - name: Finalize Android SDK
+        run: /bin/bash -c "yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null"
+      - name: Run ModuleVisibilityTest without the example build cache
+        working-directory: example/android
+        run: |
+          ./gradlew :appactor-react-native:testDebugUnitTest --no-daemon --refresh-dependencies --no-build-cache --rerun-tasks
+          find ../../android/build -name 'TEST-*.ModuleVisibilityTest.xml' -print -quit | grep -q .
+      - name: Build example for Android
+        env:
+          JAVA_OPTS: "-XX:MaxHeapSize=6g"
+        run: yarn turbo run build:android --force
+
+  build-ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      RCT_USE_RN_DEP: 1
+      RCT_USE_PREBUILT_RNCORE: 1
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - run: yarn install --immutable
+      - name: Use Xcode 26
+        uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
+        with:
+          xcode-version: '26'
+      - name: Run native startup event tests
+        run: |
+          swiftc ios/StartupEvents.swift tests/StartupEventsTests.swift -o "$RUNNER_TEMP/events"
+          "$RUNNER_TEMP/events"
+      - name: Run native bridge removed-command tests
+        run: bash tests/run-bridge-tests.sh
+      - name: Install CocoaPods and validate the podspec
+        working-directory: example
+        run: |
+          rm -f Gemfile.lock
+          bundle install
+          bundle exec pod repo update
+          bundle exec pod install --project-directory=ios
+          bundle exec pod spec lint ../AppactorReactNative.podspec --quick --allow-warnings
+      - name: Build example for iOS
+        run: yarn turbo run build:ios --force
