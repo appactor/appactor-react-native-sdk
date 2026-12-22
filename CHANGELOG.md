@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Resolve the native AppActor SDK via Swift Package Manager through React Native autolinking.
+Use Swift Package Manager for the bridge and example app on iOS. React Native 0.89+ and an explicit iOS entry in the app’s React Native CLI configuration are required.
 
 ## 0.0.1
 

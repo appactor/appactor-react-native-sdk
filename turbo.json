@@ -31,11 +31,11 @@
         "$TURBO_ROOT$/src/**",
         "$TURBO_ROOT$/ios/**",
         "!$TURBO_ROOT$/ios/build/**",
-        "$TURBO_ROOT$/AppactorReactNative.podspec",
+        "$TURBO_ROOT$/Package.swift",
+        "react-native.config.js",
         "package.json",
         "ios/**",
-        "!ios/build/**",
-        "!ios/Pods/**"
+        "!ios/build/**"
       ],
       "outputs": []
     }

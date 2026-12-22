@@ -83,9 +83,6 @@ jobs:
   build-ios:
     runs-on: macos-latest
     timeout-minutes: 45
-    env:
-      RCT_USE_RN_DEP: 1
-      RCT_USE_PREBUILT_RNCORE: 1
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -104,13 +101,8 @@ jobs:
           "$RUNNER_TEMP/events"
       - name: Run native bridge removed-command tests
         run: bash tests/run-bridge-tests.sh
-      - name: Install CocoaPods and validate the podspec
+      - name: Configure Swift Package Manager
         working-directory: example
-        run: |
-          rm -f Gemfile.lock
-          bundle install
-          bundle exec pod repo update
-          bundle exec pod install --project-directory=ios
-          bundle exec pod spec lint ../AppactorReactNative.podspec --quick --allow-warnings
+        run: yarn react-native spm update --yes
       - name: Build example for iOS
         run: yarn turbo run build:ios --force

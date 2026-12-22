@@ -81,7 +81,7 @@ function ensureNativeModule(): NativeModuleShape {
       code: AppActorError.codeNativeBridge,
       message: 'AppActor native module is not linked.',
       detail:
-        'Make sure the iOS pod and Android package are installed and the app was rebuilt.',
+        'Check the AppActor Swift package on iOS or the native dependency on Android, then rebuild the app.',
     });
   }
   return nativeModule;

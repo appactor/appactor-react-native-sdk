@@ -4,10 +4,9 @@ This app exercises the React Native AppActor wrapper against the real native iOS
 
 ## Prerequisites
 
-- Node `22.11+`
+- Node `24.13` (see `.nvmrc`)
 - Yarn `4+`
-- Xcode `16.1+`
-- CocoaPods
+- Xcode 26 with Swift Package Manager
 - Android Studio plus JDK `17` for Android builds
 
 ## Setup
@@ -26,16 +25,16 @@ const EXAMPLE_API_KEY = 'pk_YOUR_PUBLIC_API_KEY';
 
 ## Run iOS
 
-Install the React Native dependencies for the example. The [bridge](../AppactorReactNative.podspec)
-registers `AppActorPlugin` 0.0.1 with Swift Package Manager during React Native's post-install step.
-Xcode resolves the package from GitHub when building the workspace.
+The Xcode project uses Swift Package Manager. From the repository root, run:
 
 ```sh
-cd example/ios
-pod install
-cd ..
+cd example
+yarn react-native spm update
 yarn ios
 ```
+
+The [CLI configuration](react-native.config.js) registers the iOS bridge for code generation.
+SwiftPM resolves the native AppActor SDK from [Package.swift](../Package.swift).
 
 ## Run Android
 

@@ -4,7 +4,7 @@ Server-authoritative in-app purchase infrastructure for React Native on iOS and 
 
 This package mirrors the current AppActor Flutter SDK surface as closely as possible on top of the shared native AppActor plugin layer:
 
-- React Native `0.85.3`
+- React Native `0.89+` on iOS (example app uses `0.89.1`)
 - iOS `16.0+`
 - Android `minSdk 26`
 - Native dependencies:
@@ -25,21 +25,34 @@ or
 yarn add appactor-react-native@0.0.1
 ```
 
-### iOS
+### iOS with Swift Package Manager
 
-React Native autolinks the bridge through its standard iOS setup. The bridge uses React Native's
-`spm_dependency` helper to resolve `AppActorPlugin` 0.0.1 and the core SDK via Swift Package Manager.
-Keep `react_native_post_install` in your Podfile. Remove any explicit `AppActor` and `AppActorPlugin`
-pod declarations from earlier integrations.
+Use React Native 0.89 or later with the Community CLI and SwiftPM enabled.
+The app needs `@react-native/community-cli-plugin` at the same version as `react-native`.
+If migrating an older project, follow the [React Native SwiftPM migration instructions](https://reactnative.dev/blog/2026/12/09/react-native-0.89).
 
-After installing JavaScript dependencies, install the React Native dependencies:
+In the app's `react-native.config.js`, merge this entry into `dependencies`. The explicit iOS
+entry lets the CLI discover the Swift package and generate the AppActor TurboModule bindings.
 
-```sh
-cd ios
-pod install
+```js
+module.exports = {
+  dependencies: {
+    'appactor-react-native': { platforms: { ios: {} } },
+  },
+};
 ```
 
-Open the app's `.xcworkspace` in Xcode to let it resolve the Swift package.
+From the app root, refresh the Swift packages and launch the app:
+
+```sh
+npx react-native spm update
+npx react-native run-ios
+```
+
+The [manifest](Package.swift) uses React Native's generated local packages and pins
+`AppActorPlugin` to `0.0.1`. Install the bridge through the JavaScript package so React Native
+can supply its generated headers. The [example configuration](example/react-native.config.js)
+shows the required iOS entry.
 
 ## Quick Start
 
