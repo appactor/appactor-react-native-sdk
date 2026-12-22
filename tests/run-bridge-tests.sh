@@ -10,7 +10,7 @@ if [[ -n "${APPACTOR_IOS_PATH:-}" ]]; then
   IOS_DEP=".package(path: \"$RESOLVED_IOS_PATH\")"
   IOS_PKG_IDENTITY="$(basename "$RESOLVED_IOS_PATH")"
 else
-  IOS_VERSION="$(sed -nE "s/.*'AppActorPlugin'[[:space:]]*,[[:space:]]*'([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" "$REPO_ROOT/AppactorReactNative.podspec" | head -n1)"
+  IOS_VERSION="$(sed -nE "s/.*'version'[[:space:]]*=>[[:space:]]*'([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" "$REPO_ROOT/AppactorReactNative.podspec" | head -n1)"
   if [[ -z "$IOS_VERSION" ]]; then
     echo "Failed to determine AppActorPlugin version from AppactorReactNative.podspec" >&2
     exit 1

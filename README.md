@@ -27,26 +27,19 @@ yarn add appactor-react-native@0.0.1
 
 ### iOS
 
-CocoaPods Trunk became read-only on December 2, 2026, so resolve `AppActor` and `AppActorPlugin` (`0.0.1`) directly from GitHub in your app's `ios/Podfile`:
+React Native autolinks the bridge through its standard iOS setup. The bridge uses React Native's
+`spm_dependency` helper to resolve `AppActorPlugin` 0.0.1 and the core SDK via Swift Package Manager.
+Keep `react_native_post_install` in your Podfile. Remove any explicit `AppActor` and `AppActorPlugin`
+pod declarations from earlier integrations.
 
-```ruby
-pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios-sdk.git', :tag => '0.0.1'
-pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios-sdk.git', :tag => '0.0.1'
-```
-
-After installing JS dependencies, install the pods:
+After installing JavaScript dependencies, install the React Native dependencies:
 
 ```sh
 cd ios
 pod install
 ```
 
-If you are upgrading an existing app from an older version, update the locked pods:
-
-```sh
-cd ios
-pod update AppActor AppActorPlugin AppactorReactNative
-```
+Open the app's `.xcworkspace` in Xcode to let it resolve the Swift package.
 
 ## Quick Start
 

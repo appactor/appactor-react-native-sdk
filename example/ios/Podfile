@@ -17,8 +17,7 @@ end
 target 'AppactorReactNativeExample' do
   config = use_native_modules!
 
-  pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios-sdk.git', :tag => '0.0.1'
-  pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios-sdk.git', :tag => '0.0.1'
+  # React Native wires the AppActor Swift package during post_install.
 
   use_react_native!(
     :path => config[:reactNativePath],

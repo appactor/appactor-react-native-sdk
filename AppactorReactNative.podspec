@@ -29,11 +29,18 @@ Pod::Spec.new do |s|
   s.resource_bundles = {
     'AppactorReactNative_privacy' => ['ios/PrivacyInfo.xcprivacy']
   }
-  s.dependency   'AppActorPlugin', '0.0.1'
   s.swift_version = '5.9'
 
   if defined?(install_modules_dependencies)
     install_modules_dependencies(s)
+    unless defined?(spm_dependency)
+      raise Pod::Informative, 'AppactorReactNative requires React Native with Swift Package Manager support (spm_dependency).'
+    end
+    spm_dependency(s,
+      url: 'https://github.com/appactor/appactor-ios-sdk.git',
+      requirement: { 'kind' => 'exactVersion', 'version' => '0.0.1' },
+      products: ['AppActorPlugin']
+    )
   else
     Pod::UI.warn('AppactorReactNative: install_modules_dependencies is unavailable; skipping React Native pod wiring during standalone podspec lint.')
   end

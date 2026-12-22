@@ -26,7 +26,9 @@ const EXAMPLE_API_KEY = 'pk_YOUR_PUBLIC_API_KEY';
 
 ## Run iOS
 
-[`example/ios/Podfile`](ios/Podfile) resolves `AppActor` and `AppActorPlugin` (`0.0.1`) directly from GitHub:
+Install the React Native dependencies for the example. The [bridge](../AppactorReactNative.podspec)
+registers `AppActorPlugin` 0.0.1 with Swift Package Manager during React Native's post-install step.
+Xcode resolves the package from GitHub when building the workspace.
 
 ```sh
 cd example/ios
