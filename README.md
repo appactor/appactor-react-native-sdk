@@ -13,7 +13,7 @@ This package mirrors the current AppActor Flutter SDK surface as closely as poss
 
 ## Installation
 
-> **0.0.1** is a GitHub source release. The package installation steps below require separate releases on npm and Maven Central.
+> The [native Android bridge](https://central.sonatype.com/artifact/com.appactor.sdk/appactor-plugin/0.0.1) is on Maven Central. The installation command below requires a separate release on npm.
 
 ```sh
 npm install appactor-react-native@0.0.1
