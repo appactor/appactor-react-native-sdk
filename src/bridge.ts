@@ -60,6 +60,11 @@ export const METHOD_NAMES = {
   setEmail: 'set_email',
   setDisplayName: 'set_display_name',
   setPhoneNumber: 'set_phone_number',
+  setIntegrationConsent: 'set_integration_consent',
+  setIntegrationIdentifier: 'set_integration_identifier',
+  setIntegrationIdentifiers: 'set_integration_identifiers',
+  clearIntegrationIdentifier: 'clear_integration_identifier',
+  collectDeviceIdentifiers: 'collect_device_identifiers',
 } as const;
 
 const NATIVE_EVENT_NAME = 'appactor_event';

@@ -64,6 +64,18 @@ import {
   AppActorExperiment,
   AppActorExperimentAssignment,
   AppActorExperimentTarget,
+  AppActorIntegrationConsentDecision,
+  appActorIntegrationConsentDecisionFromString,
+  appActorIntegrationConsentDecisionWireValue,
+  AppActorIntegrationConsentPurpose,
+  appActorIntegrationConsentPurposeFromString,
+  appActorIntegrationConsentPurposeWireValue,
+  AppActorIntegrationEnvironment,
+  appActorIntegrationEnvironmentFromString,
+  appActorIntegrationEnvironmentWireValue,
+  AppActorIntegrationIdentifier,
+  appActorIntegrationIdentifierFromString,
+  appActorIntegrationIdentifierWireValue,
   AppActorLogLevel,
   AppActorOfferPaymentMode,
   appActorOfferPaymentModeFromString,
@@ -703,6 +715,21 @@ describe('AppActor React Native', () => {
     await sdk.setEmail(null);
     await sdk.setDisplayName(null);
     await sdk.setPhoneNumber(null);
+    await sdk.setIntegrationConsent(
+      AppActorIntegrationConsentPurpose.Attribution,
+      AppActorIntegrationConsentDecision.Granted
+    );
+    await sdk.setIntegrationIdentifier(
+      AppActorIntegrationIdentifier.AppsFlyerId,
+      'af123'
+    );
+    await sdk.setIntegrationIdentifiers({
+      [AppActorIntegrationIdentifier.AppsFlyerId]: 'af123',
+    });
+    await sdk.clearIntegrationIdentifier(
+      AppActorIntegrationIdentifier.AppsFlyerId
+    );
+    await sdk.collectDeviceIdentifiers();
     expect(mockExecute.mock.calls.map(([method, json]) => ({ method, payload: JSON.parse(json) }))).toEqual(contract.calls);
     for (const { method, payload, code } of contract.errors) {
       mockExecute.mockClear();
@@ -719,8 +746,6 @@ describe('AppActor React Native', () => {
       'set_ad_consent',
       'collect_attribution_from_url',
       'collect_iab_tcf_consent',
-      'collect_device_identifiers',
-      'set_integration_identifier',
       'update_attribution',
     ];
     const removedPublicMethods = [
@@ -728,8 +753,6 @@ describe('AppActor React Native', () => {
       'setPushToken',
       'setAdConsent',
       'collectIabTcfConsent',
-      'collectDeviceIdentifiers',
-      'setIntegrationIdentifier',
       'unsetIntegrationIdentifier',
       'setCustomIntegrationIdentifier',
       'unsetCustomIntegrationIdentifier',
@@ -3344,5 +3367,277 @@ describe('AppActor React Native', () => {
     expect(experiment.get('toString')).toBeUndefined();
     expect(experiment.get('constructor')).toBeUndefined();
     expect(experiment.get('valueOf')).toBeUndefined();
+  });
+
+  it('serializes AppActorOptions.integrationEnvironment and omits it when undefined', async () => {
+    mockExecute.mockResolvedValue(success(null));
+
+    expect(new AppActorOptions().toJson()).toEqual({});
+    expect(new AppActorOptions(AppActorLogLevel.Info).toJson()).toEqual({
+      log_level: 'info',
+    });
+    expect(
+      new AppActorOptions(
+        AppActorLogLevel.Debug,
+        AppActorIntegrationEnvironment.Sandbox
+      ).toJson()
+    ).toEqual({
+      log_level: 'debug',
+      integration_environment: 'sandbox',
+    });
+
+    await AppActor.instance.configure('pk_test_env', {
+      options: new AppActorOptions(
+        undefined,
+        AppActorIntegrationEnvironment.Production
+      ),
+    });
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'configure',
+      JSON.stringify({
+        api_key: 'pk_test_env',
+        options: {
+          integration_environment: 'production',
+          platform_info: {
+            flavor: 'react-native',
+            version: appActorReactNativeVersion,
+          },
+        },
+      })
+    );
+
+    const unknownEnv = 'staging' as AppActorIntegrationEnvironment;
+    await AppActor.instance.configure('pk_test_env', {
+      options: new AppActorOptions(undefined, unknownEnv),
+    });
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'configure',
+      JSON.stringify({
+        api_key: 'pk_test_env',
+        options: {
+          integration_environment: 'staging',
+          platform_info: {
+            flavor: 'react-native',
+            version: appActorReactNativeVersion,
+          },
+        },
+      })
+    );
+
+    const badEnv = 123 as unknown as AppActorIntegrationEnvironment;
+    await expect(
+      AppActor.instance.configure('pk_test_env', {
+        options: new AppActorOptions(undefined, badEnv),
+      })
+    ).rejects.toThrow('integrationEnvironment must be a string.');
+  });
+
+  it('round-trips integration enums and returns null for unknown or excluded values', () => {
+    for (const value of Object.values(AppActorIntegrationIdentifier)) {
+      expect(appActorIntegrationIdentifierWireValue(value)).toBe(value);
+      expect(appActorIntegrationIdentifierFromString(value)).toBe(value);
+    }
+    for (const value of Object.values(AppActorIntegrationConsentPurpose)) {
+      expect(appActorIntegrationConsentPurposeWireValue(value)).toBe(value);
+      expect(appActorIntegrationConsentPurposeFromString(value)).toBe(value);
+    }
+    for (const value of Object.values(AppActorIntegrationConsentDecision)) {
+      expect(appActorIntegrationConsentDecisionWireValue(value)).toBe(value);
+      expect(appActorIntegrationConsentDecisionFromString(value)).toBe(value);
+    }
+    for (const value of Object.values(AppActorIntegrationEnvironment)) {
+      expect(appActorIntegrationEnvironmentWireValue(value)).toBe(value);
+      expect(appActorIntegrationEnvironmentFromString(value)).toBe(value);
+    }
+
+    for (const excluded of [
+      'idfa',
+      'idfv',
+      'gps_adid',
+      'meta_external_id',
+      'unknown',
+      'toString',
+      null,
+      undefined,
+    ]) {
+      expect(appActorIntegrationIdentifierFromString(excluded)).toBeNull();
+    }
+    for (const unknown of ['unknown', 'toString', null, undefined]) {
+      expect(appActorIntegrationConsentPurposeFromString(unknown)).toBeNull();
+      expect(appActorIntegrationConsentDecisionFromString(unknown)).toBeNull();
+      expect(appActorIntegrationEnvironmentFromString(unknown)).toBeNull();
+    }
+  });
+
+  it('forwards integration identifier batches from objects and Maps and rejects invalid inputs', async () => {
+    mockExecute.mockResolvedValue(success(null));
+
+    await AppActor.instance.setIntegrationIdentifiers({
+      [AppActorIntegrationIdentifier.AppsFlyerId]: 'af_1',
+      [AppActorIntegrationIdentifier.MixpanelDistinctId]: 'mp_1',
+    });
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'set_integration_identifiers',
+      JSON.stringify({
+        identifiers: {
+          appsflyer_id: 'af_1',
+          mixpanel_distinct_id: 'mp_1',
+        },
+      })
+    );
+
+    await AppActor.instance.setIntegrationIdentifiers(
+      new Map([
+        [AppActorIntegrationIdentifier.AdjustAdid, 'adj_1'],
+        [AppActorIntegrationIdentifier.AmplitudeUserId, 'amp_u1'],
+      ])
+    );
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'set_integration_identifiers',
+      JSON.stringify({
+        identifiers: {
+          adjust_adid: 'adj_1',
+          amplitude_user_id: 'amp_u1',
+        },
+      })
+    );
+
+    await AppActor.instance.setIntegrationIdentifiers({});
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'set_integration_identifiers',
+      JSON.stringify({ identifiers: {} })
+    );
+
+    await AppActor.instance.setIntegrationIdentifiers(new Map());
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'set_integration_identifiers',
+      JSON.stringify({ identifiers: {} })
+    );
+
+    mockExecute.mockClear();
+    await AppActor.instance.setIntegrationIdentifiers(
+      new Map([['__proto__' as AppActorIntegrationIdentifier, 'x']])
+    );
+    const protoPayload = JSON.parse(mockExecute.mock.calls[0]![1]);
+    expect(
+      Object.prototype.hasOwnProperty.call(protoPayload.identifiers, '__proto__')
+    ).toBe(true);
+    expect(protoPayload.identifiers.__proto__).toBe('x');
+
+    mockExecute.mockClear();
+    const invalidInputs: unknown[] = [
+      null,
+      undefined,
+      '',
+      'abc',
+      42,
+      { [AppActorIntegrationIdentifier.AppsFlyerId]: undefined },
+      { [AppActorIntegrationIdentifier.AppsFlyerId]: null },
+      { [AppActorIntegrationIdentifier.AppsFlyerId]: 123 },
+      [['appsflyer_id']],
+      ['not_a_tuple'],
+      [[123, 'v']],
+      new Map([[AppActorIntegrationIdentifier.AppsFlyerId, undefined]]),
+    ];
+    for (const input of invalidInputs) {
+      await expect(
+        AppActor.instance.setIntegrationIdentifiers(
+          input as Parameters<AppActor['setIntegrationIdentifiers']>[0]
+        )
+      ).rejects.toThrow();
+    }
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  it('forwards collectDeviceIdentifiers options without platform branching and validates inputs', async () => {
+    mockExecute.mockResolvedValue(success(null));
+
+    await AppActor.instance.collectDeviceIdentifiers();
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'collect_device_identifiers',
+      '{}'
+    );
+
+    await AppActor.instance.collectDeviceIdentifiers({ idfa: null });
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'collect_device_identifiers',
+      '{}'
+    );
+
+    await AppActor.instance.collectDeviceIdentifiers({ idfa: undefined });
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'collect_device_identifiers',
+      '{}'
+    );
+
+    await AppActor.instance.collectDeviceIdentifiers({ idfa: 'uuid-123' });
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'collect_device_identifiers',
+      JSON.stringify({ idfa: 'uuid-123' })
+    );
+
+    await AppActor.instance.collectDeviceIdentifiers({ idfa: '' });
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'collect_device_identifiers',
+      JSON.stringify({ idfa: '' })
+    );
+
+    mockExecute.mockClear();
+    await expect(
+      AppActor.instance.collectDeviceIdentifiers(null as unknown as object)
+    ).rejects.toThrow();
+    await expect(
+      AppActor.instance.collectDeviceIdentifiers({
+        idfa: 123 as unknown as string,
+      })
+    ).rejects.toThrow();
+    await expect(
+      AppActor.instance.setIntegrationConsent(
+        123 as unknown as AppActorIntegrationConsentPurpose,
+        AppActorIntegrationConsentDecision.Granted
+      )
+    ).rejects.toThrow();
+    await expect(
+      AppActor.instance.setIntegrationIdentifier(
+        AppActorIntegrationIdentifier.AppsFlyerId,
+        123 as unknown as string
+      )
+    ).rejects.toThrow();
+    await expect(
+      AppActor.instance.clearIntegrationIdentifier(
+        123 as unknown as AppActorIntegrationIdentifier
+      )
+    ).rejects.toThrow();
+    expect(mockExecute).not.toHaveBeenCalled();
+
+    // Unknown string values pass through to native for error code 1002.
+    await AppActor.instance.setIntegrationConsent(
+      'unknown_purpose' as AppActorIntegrationConsentPurpose,
+      AppActorIntegrationConsentDecision.Denied
+    );
+    await AppActor.instance.setIntegrationIdentifier(
+      'gps_adid' as AppActorIntegrationIdentifier,
+      '123e4567-e89b-12d3-a456-426614174000'
+    );
+    await AppActor.instance.clearIntegrationIdentifier(
+      'meta_external_id' as AppActorIntegrationIdentifier
+    );
+    expect(mockExecute.mock.calls).toEqual([
+      [
+        'set_integration_consent',
+        JSON.stringify({ purpose: 'unknown_purpose', decision: 'denied' }),
+      ],
+      [
+        'set_integration_identifier',
+        JSON.stringify({
+          identifier: 'gps_adid',
+          value: '123e4567-e89b-12d3-a456-426614174000',
+        }),
+      ],
+      [
+        'clear_integration_identifier',
+        JSON.stringify({ identifier: 'meta_external_id' }),
+      ],
+    ]);
   });
 });
