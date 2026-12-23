@@ -457,8 +457,17 @@ export class AppActor {
       identifiers as AppActorKeyValueInput<unknown>,
       'identifiers'
     )) {
+      const normalizedValue = requireString(value, `identifiers[${key}]`);
+      if (Object.prototype.hasOwnProperty.call(payload, key)) {
+        if (payload[key] !== normalizedValue) {
+          throw new Error(
+            `Conflicting values for integration identifier "${key}".`
+          );
+        }
+        continue;
+      }
       Object.defineProperty(payload, key, {
-        value: requireString(value, `identifiers[${key}]`),
+        value: normalizedValue,
         enumerable: true,
         configurable: true,
         writable: true,

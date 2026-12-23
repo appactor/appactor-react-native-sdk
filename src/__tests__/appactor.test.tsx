@@ -3525,6 +3525,40 @@ describe('AppActor React Native', () => {
     expect(protoPayload.identifiers.__proto__).toBe('x');
 
     mockExecute.mockClear();
+    await AppActor.instance.setIntegrationIdentifiers([
+      [AppActorIntegrationIdentifier.AppsFlyerId, 'af_1'],
+      [AppActorIntegrationIdentifier.AppsFlyerId, 'af_1'],
+    ]);
+    expect(mockExecute).toHaveBeenCalledTimes(1);
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'set_integration_identifiers',
+      JSON.stringify({
+        identifiers: {
+          appsflyer_id: 'af_1',
+        },
+      })
+    );
+
+    mockExecute.mockClear();
+    await expect(
+      AppActor.instance.setIntegrationIdentifiers([
+        [AppActorIntegrationIdentifier.AppsFlyerId, 'af_1'],
+        [AppActorIntegrationIdentifier.AppsFlyerId, 'af_2'],
+      ])
+    ).rejects.toThrow(
+      'Conflicting values for integration identifier "appsflyer_id".'
+    );
+    await expect(
+      AppActor.instance.setIntegrationIdentifiers([
+        ['__proto__' as AppActorIntegrationIdentifier, 'x'],
+        ['__proto__' as AppActorIntegrationIdentifier, 'y'],
+      ])
+    ).rejects.toThrow(
+      'Conflicting values for integration identifier "__proto__".'
+    );
+    expect(mockExecute).not.toHaveBeenCalled();
+
+    mockExecute.mockClear();
     const invalidInputs: unknown[] = [
       null,
       undefined,
