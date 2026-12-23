@@ -19,6 +19,10 @@ export {
   AppActorOfferPaymentMode,
   AppActorRecurrenceMode,
   AppActorVerificationResult,
+  AppActorIntegrationIdentifier,
+  AppActorIntegrationConsentPurpose,
+  AppActorIntegrationConsentDecision,
+  AppActorIntegrationEnvironment,
   appActorLogLevelWireValue,
   appActorLogLevelFromString,
   appActorStoreWireValue,
@@ -54,6 +58,14 @@ export {
   appActorOfferPaymentModeFromString,
   appActorRecurrenceModeWireValue,
   appActorRecurrenceModeFromString,
+  appActorIntegrationIdentifierWireValue,
+  appActorIntegrationIdentifierFromString,
+  appActorIntegrationConsentPurposeWireValue,
+  appActorIntegrationConsentPurposeFromString,
+  appActorIntegrationConsentDecisionWireValue,
+  appActorIntegrationConsentDecisionFromString,
+  appActorIntegrationEnvironmentWireValue,
+  appActorIntegrationEnvironmentFromString,
   AppActorError,
   UnsupportedError,
   AppActorOptions,
@@ -96,5 +108,10 @@ export {
   AppActorOffering,
   AppActorOfferings,
 } from './paywall';
-export { type AppActorSearchAdsOptions, AppActor } from './appactor';
+export {
+  type AppActorCollectDeviceIdentifiersOptions,
+  type AppActorIntegrationIdentifiersInput,
+  type AppActorSearchAdsOptions,
+  AppActor,
+} from './appactor';
 export { AppActor as default } from './appactor';

@@ -1,4 +1,4 @@
-export const appActorReactNativeVersion = '0.0.1';
+export const appActorReactNativeVersion = '0.0.2';
 
 export type JsonObject = Record<string, unknown>;
 export type JsonMap<T> = Record<string, T>;
@@ -403,6 +403,41 @@ export enum AppActorVerificationResult {
   Verified = 'verified',
   VerifiedOnDevice = 'verifiedOnDevice',
   Failed = 'failed',
+}
+
+export enum AppActorIntegrationIdentifier {
+  AppsFlyerId = 'appsflyer_id',
+  AdjustAdid = 'adjust_adid',
+  AppMetricaDeviceId = 'appmetrica_device_id',
+  SingularDeviceId = 'singular_device_id',
+  Ga4AppInstanceId = 'ga4_app_instance_id',
+  AmplitudeDeviceId = 'amplitude_device_id',
+  AppMetricaProfileId = 'appmetrica_profile_id',
+  BranchDeveloperIdentity = 'branch_developer_identity',
+  MetaFbc = 'meta_fbc',
+  MetaFbp = 'meta_fbp',
+  Ga4ClientId = 'ga4_client_id',
+  OneSignalExternalId = 'onesignal_external_id',
+  BrazeExternalId = 'braze_external_id',
+  PostHogDistinctId = 'posthog_distinct_id',
+  MixpanelDistinctId = 'mixpanel_distinct_id',
+  AmplitudeUserId = 'amplitude_user_id',
+}
+
+export enum AppActorIntegrationConsentPurpose {
+  Attribution = 'attribution',
+  Advertising = 'advertising',
+  AnalyticsIdentity = 'analytics_identity',
+}
+
+export enum AppActorIntegrationConsentDecision {
+  Granted = 'granted',
+  Denied = 'denied',
+}
+
+export enum AppActorIntegrationEnvironment {
+  Production = 'production',
+  Sandbox = 'sandbox',
 }
 
 function fromEnumValue<T extends string>(
@@ -832,6 +867,86 @@ export function appActorRecurrenceModeFromString(
   return parseRecurrenceMode(value);
 }
 
+export function appActorIntegrationIdentifierWireValue(
+  value: AppActorIntegrationIdentifier
+): string {
+  return value;
+}
+
+export function appActorIntegrationIdentifierFromString(
+  value: string | null | undefined
+): AppActorIntegrationIdentifier | null {
+  if (value == null) {
+    return null;
+  }
+  const parsed = fromEnumValue(
+    Object.values(AppActorIntegrationIdentifier),
+    value,
+    '' as AppActorIntegrationIdentifier
+  );
+  return parsed || null;
+}
+
+export function appActorIntegrationConsentPurposeWireValue(
+  value: AppActorIntegrationConsentPurpose
+): string {
+  return value;
+}
+
+export function appActorIntegrationConsentPurposeFromString(
+  value: string | null | undefined
+): AppActorIntegrationConsentPurpose | null {
+  if (value == null) {
+    return null;
+  }
+  const parsed = fromEnumValue(
+    Object.values(AppActorIntegrationConsentPurpose),
+    value,
+    '' as AppActorIntegrationConsentPurpose
+  );
+  return parsed || null;
+}
+
+export function appActorIntegrationConsentDecisionWireValue(
+  value: AppActorIntegrationConsentDecision
+): string {
+  return value;
+}
+
+export function appActorIntegrationConsentDecisionFromString(
+  value: string | null | undefined
+): AppActorIntegrationConsentDecision | null {
+  if (value == null) {
+    return null;
+  }
+  const parsed = fromEnumValue(
+    Object.values(AppActorIntegrationConsentDecision),
+    value,
+    '' as AppActorIntegrationConsentDecision
+  );
+  return parsed || null;
+}
+
+export function appActorIntegrationEnvironmentWireValue(
+  value: AppActorIntegrationEnvironment
+): string {
+  return value;
+}
+
+export function appActorIntegrationEnvironmentFromString(
+  value: string | null | undefined
+): AppActorIntegrationEnvironment | null {
+  if (value == null) {
+    return null;
+  }
+  const parsed = fromEnumValue(
+    Object.values(AppActorIntegrationEnvironment),
+    value,
+    '' as AppActorIntegrationEnvironment
+  );
+  return parsed || null;
+}
+
 export class AppActorError extends Error {
   readonly code: number;
   readonly detail?: string;
@@ -941,10 +1056,23 @@ export class UnsupportedError extends Error {
 }
 
 export class AppActorOptions {
-  constructor(public readonly logLevel?: AppActorLogLevel) {}
+  constructor(
+    public readonly logLevel?: AppActorLogLevel,
+    public readonly integrationEnvironment?: AppActorIntegrationEnvironment
+  ) {}
 
   toJson(): JsonObject {
-    return this.logLevel ? { log_level: this.logLevel } : {};
+    const json: JsonObject = {};
+    if (this.logLevel) {
+      json.log_level = this.logLevel;
+    }
+    if (this.integrationEnvironment != null) {
+      json.integration_environment = requireString(
+        this.integrationEnvironment,
+        'integrationEnvironment'
+      );
+    }
+    return json;
   }
 }
 

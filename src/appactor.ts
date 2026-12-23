@@ -5,6 +5,9 @@ import {
   AppActorAsaOptions,
   AppActorExperiment,
   AppActorExperimentAssignment,
+  AppActorIntegrationConsentDecision,
+  AppActorIntegrationConsentPurpose,
+  AppActorIntegrationIdentifier,
   AppActorLogLevel,
   AppActorOptions,
   AppActorRemoteConfigItem,
@@ -20,6 +23,7 @@ import {
   optionalInteger,
   optionalString,
   parseStoreCapability,
+  requireRecord,
   requireString,
   type JsonObject,
 } from './types';
@@ -36,6 +40,7 @@ import {
   unwrapCachedResponse,
 } from './bridge';
 import {
+  entriesFromInput,
   normalizeAttributeValue,
   normalizeAttributes,
   type AppActorKeyValueInput,
@@ -76,6 +81,14 @@ type PurchasePackageOptions = {
 
 type RestorePurchasesOptions = {
   syncWithAppStore?: boolean;
+};
+
+export type AppActorIntegrationIdentifiersInput =
+  | Partial<Record<AppActorIntegrationIdentifier, string>>
+  | Iterable<readonly [AppActorIntegrationIdentifier, string]>;
+
+export type AppActorCollectDeviceIdentifiersOptions = {
+  idfa?: string | null;
 };
 
 export type AppActorSearchAdsOptions =
@@ -414,6 +427,76 @@ export class AppActor {
     await execute(METHOD_NAMES.setPhoneNumber, {
       phone_number: phoneNumber ?? null,
     });
+  }
+
+  async setIntegrationConsent(
+    purpose: AppActorIntegrationConsentPurpose,
+    decision: AppActorIntegrationConsentDecision
+  ): Promise<void> {
+    await execute(METHOD_NAMES.setIntegrationConsent, {
+      purpose: requireString(purpose, 'purpose'),
+      decision: requireString(decision, 'decision'),
+    });
+  }
+
+  async setIntegrationIdentifier(
+    identifier: AppActorIntegrationIdentifier,
+    value: string
+  ): Promise<void> {
+    await execute(METHOD_NAMES.setIntegrationIdentifier, {
+      identifier: requireString(identifier, 'identifier'),
+      value: requireString(value, 'value'),
+    });
+  }
+
+  async setIntegrationIdentifiers(
+    identifiers: AppActorIntegrationIdentifiersInput
+  ): Promise<void> {
+    const payload: JsonObject = {};
+    for (const [key, value] of entriesFromInput(
+      identifiers as AppActorKeyValueInput<unknown>,
+      'identifiers'
+    )) {
+      const normalizedValue = requireString(value, `identifiers[${key}]`);
+      if (Object.prototype.hasOwnProperty.call(payload, key)) {
+        if (payload[key] !== normalizedValue) {
+          throw new Error(
+            `Conflicting values for integration identifier "${key}".`
+          );
+        }
+        continue;
+      }
+      Object.defineProperty(payload, key, {
+        value: normalizedValue,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
+    await execute(METHOD_NAMES.setIntegrationIdentifiers, {
+      identifiers: payload,
+    });
+  }
+
+  async clearIntegrationIdentifier(
+    identifier: AppActorIntegrationIdentifier
+  ): Promise<void> {
+    await execute(METHOD_NAMES.clearIntegrationIdentifier, {
+      identifier: requireString(identifier, 'identifier'),
+    });
+  }
+
+  async collectDeviceIdentifiers(
+    options?: AppActorCollectDeviceIdentifiersOptions
+  ): Promise<void> {
+    let payload: JsonObject = {};
+    if (options !== undefined) {
+      const record = requireRecord(options, 'options');
+      if (record.idfa != null) {
+        payload = { idfa: requireString(record.idfa, 'options.idfa') };
+      }
+    }
+    await execute(METHOD_NAMES.collectDeviceIdentifiers, payload);
   }
 
   async getRemoteConfigs(): Promise<AppActorRemoteConfigs> {

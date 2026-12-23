@@ -86,11 +86,11 @@ export function validatePhoneNumber(phoneNumber: string): void {
   }
 }
 
-function entriesFromInput<T>(
+export function entriesFromInput<T>(
   input: AppActorKeyValueInput<T>,
   name: string
 ): Array<readonly [string, T]> {
-  if (isIterable(input)) {
+  if (typeof input !== 'string' && isIterable(input)) {
     const normalized: Array<readonly [string, T]> = [];
     let index = 0;
     for (const entry of input) {
