@@ -16,13 +16,13 @@ This package mirrors the current AppActor Flutter SDK surface as closely as poss
 If you use `appactor-react-native`, uninstall it first and update your imports to `@appactor/react-native`. The [native Android bridge](https://central.sonatype.com/artifact/com.appactor.sdk/appactor-plugin/0.0.2) is available on Maven Central.
 
 ```sh
-npm install @appactor/react-native@0.0.1
+npm install @appactor/react-native@0.0.2
 ```
 
 or
 
 ```sh
-yarn add @appactor/react-native@0.0.1
+yarn add @appactor/react-native@0.0.2
 ```
 
 ### iOS with Swift Package Manager
