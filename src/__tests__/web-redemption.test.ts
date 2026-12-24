@@ -105,5 +105,14 @@ describe('web purchase redemption and customer info parity', () => {
     expect(
       (await AppActor.instance.redeemWebPurchase(redemption)).isInvalidToken
     ).toBe(true);
+
+    mockExecute.mockResolvedValueOnce(
+      JSON.stringify({ success: { result: 'expired' } })
+    );
+    const expired = await AppActor.instance.redeemWebPurchase(redemption);
+    expect(expired.status).toBe('expired');
+    expect(expired.isExpired).toBe(true);
+    expect(expired.isInvalidToken).toBe(false);
+    expect(expired.isAlreadyOwned).toBe(false);
   });
 });
