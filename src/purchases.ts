@@ -552,6 +552,7 @@ export class AppActorWebPurchaseRedemption {
 export type AppActorWebPurchaseRedemptionStatus =
   | 'success'
   | 'invalid_token'
+  | 'expired'
   | 'already_owned'
   | 'error';
 
@@ -570,6 +571,10 @@ export class AppActorWebPurchaseRedemptionResult {
     return this.status === 'invalid_token';
   }
 
+  get isExpired(): boolean {
+    return this.status === 'expired';
+  }
+
   get isAlreadyOwned(): boolean {
     return this.status === 'already_owned';
   }
@@ -581,7 +586,10 @@ export class AppActorWebPurchaseRedemptionResult {
   static fromJson(json: JsonObject): AppActorWebPurchaseRedemptionResult {
     const raw = optionalString(json.result, 'result');
     const status: AppActorWebPurchaseRedemptionStatus =
-      raw === 'success' || raw === 'invalid_token' || raw === 'already_owned'
+      raw === 'success' ||
+      raw === 'invalid_token' ||
+      raw === 'expired' ||
+      raw === 'already_owned'
         ? raw
         : 'error';
     return new AppActorWebPurchaseRedemptionResult(
