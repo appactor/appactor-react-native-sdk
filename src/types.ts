@@ -1,0 +1,1271 @@
+export const appActorReactNativeVersion = '0.1.9';
+
+export type JsonObject = Record<string, unknown>;
+export type JsonMap<T> = Record<string, T>;
+
+export type AppActorEventSubscription = {
+  remove: () => void;
+};
+
+export function isRecord(value: unknown): value is JsonObject {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function compareStrings(left: string, right: string): number {
+  return left === right ? 0 : left < right ? -1 : 1;
+}
+
+export function isoDate(value: Date): string {
+  if (!Number.isFinite(value.getTime())) throw new Error('Invalid Date.');
+  return value.toISOString();
+}
+
+function normalizeForEquality(
+  value: unknown,
+  seen: WeakSet<object> = new WeakSet()
+): unknown {
+  if (value instanceof Date) {
+    return isoDate(value);
+  }
+  if (value instanceof Set) {
+    return Array.from(value)
+      .map((item) => normalizeForEquality(item, seen))
+      .sort((left, right) =>
+        compareStrings(JSON.stringify(left) ?? '', JSON.stringify(right) ?? '')
+      );
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => normalizeForEquality(item, seen));
+  }
+  if (isRecord(value)) {
+    if (seen.has(value)) {
+      return '[Circular]';
+    }
+    seen.add(value);
+    const normalized = Object.fromEntries(
+      Object.entries(value)
+        .filter(([, item]) => typeof item !== 'function')
+        .sort(([left], [right]) => compareStrings(left, right))
+        .map(([key, item]) => [key, normalizeForEquality(item, seen)])
+    );
+    seen.delete(value);
+    return normalized;
+  }
+  return value;
+}
+
+export function appActorModelEquals(left: unknown, right: unknown): boolean {
+  return (
+    JSON.stringify(normalizeForEquality(left)) ===
+    JSON.stringify(normalizeForEquality(right))
+  );
+}
+
+export function byteLength(value: string): number {
+  // Count UTF-8 bytes on Hermes versions without TextEncoder. Lone surrogates
+  // occupy three bytes as the replacement character.
+  let bytes = 0;
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
+
+export function asString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+export function asBoolean(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+function asNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function asInteger(value: unknown): number | undefined {
+  const numberValue = asNumber(value);
+  return numberValue == null ? undefined : Math.trunc(numberValue);
+}
+
+export function ensureRecord(value: unknown): JsonObject {
+  return isRecord(value) ? value : {};
+}
+
+export function requireRecord(value: unknown, fieldName: string): JsonObject {
+  if (!isRecord(value)) {
+    throw new Error(`${fieldName} must be an object.`);
+  }
+  return value;
+}
+
+export function requireString(value: unknown, fieldName: string): string {
+  if (typeof value !== 'string') {
+    throw new Error(`${fieldName} must be a string.`);
+  }
+  return value;
+}
+
+export function optionalString(value: unknown, fieldName: string): string | undefined {
+  return value == null ? undefined : requireString(value, fieldName);
+}
+
+function requireBoolean(value: unknown, fieldName: string): boolean {
+  if (typeof value !== 'boolean') {
+    throw new Error(`${fieldName} must be a boolean.`);
+  }
+  return value;
+}
+
+export function optionalBoolean(
+  value: unknown,
+  fieldName: string
+): boolean | undefined {
+  return value == null ? undefined : requireBoolean(value, fieldName);
+}
+
+export function requireInteger(value: unknown, fieldName: string): number {
+  const integerValue = asInteger(value);
+  if (integerValue == null) {
+    throw new Error(`${fieldName} must be a number.`);
+  }
+  return integerValue;
+}
+
+export function optionalInteger(value: unknown, fieldName: string): number | undefined {
+  return value == null ? undefined : requireInteger(value, fieldName);
+}
+
+function requireNumber(value: unknown, fieldName: string): number {
+  const numberValue = asNumber(value);
+  if (numberValue == null) {
+    throw new Error(`${fieldName} must be a number.`);
+  }
+  return numberValue;
+}
+
+export function optionalNumber(value: unknown, fieldName: string): number | undefined {
+  return value == null ? undefined : requireNumber(value, fieldName);
+}
+
+export function optionalStringArray(value: unknown, fieldName: string): string[] {
+  if (value == null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new Error(`${fieldName} must be an array.`);
+  }
+  return value.map((item, index) =>
+    requireString(item, `${fieldName}[${index}]`)
+  );
+}
+
+export function optionalObjectArray<T>(
+  value: unknown,
+  fieldName: string,
+  mapper: (entry: JsonObject) => T
+): T[] {
+  if (value == null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new Error(`${fieldName} must be an array.`);
+  }
+  return value.map((entry) => mapper(requireRecord(entry, `${fieldName}[]`)));
+}
+
+export function mapStringRecord(
+  value: unknown,
+  fieldName: string
+): Record<string, string> | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  const record = requireRecord(value, fieldName);
+  return Object.fromEntries(
+    Object.entries(record).map(([key, item]) => [
+      key,
+      requireString(item, `${fieldName}.${key}`),
+    ] as const)
+  );
+}
+
+export function isIterable(value: unknown): value is Iterable<unknown> {
+  return (
+    value != null &&
+    typeof (value as { [Symbol.iterator]?: unknown })[Symbol.iterator] ===
+      'function'
+  );
+}
+
+export function mapValues<T>(
+  value: unknown,
+  mapper: (entry: JsonObject) => T
+): JsonMap<T> {
+  if (!isRecord(value)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      mapper(requireRecord(item, key)),
+    ] as const)
+  );
+}
+
+export function mapListValues<T>(
+  value: unknown,
+  mapper: (entry: JsonObject) => T
+): JsonMap<T[]> {
+  if (!isRecord(value)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => {
+      if (!Array.isArray(item)) {
+        throw new Error(`${key} must be an array.`);
+      }
+      return [
+        key,
+        item.map((entry, index) =>
+          mapper(requireRecord(entry, `${key}[${index}]`))
+        ),
+      ] as const;
+    })
+  );
+}
+
+export function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.map((item, index) => requireString(item, `[${index}]`));
+}
+
+export function mapStringLists(value: unknown): JsonMap<string[]> {
+  if (value == null) {
+    return {};
+  }
+  const record = requireRecord(value, 'value');
+  return Object.fromEntries(
+    Object.entries(record).map(([key, item]) => {
+      if (!Array.isArray(item)) {
+        throw new Error(`${key} must be an array.`);
+      }
+      return [
+        key,
+        item.map((entry, index) => requireString(entry, `${key}[${index}]`)),
+      ] as const;
+    })
+  );
+}
+
+export enum AppActorLogLevel {
+  Debug = 'debug',
+  Verbose = 'verbose',
+  Info = 'info',
+  Warn = 'warn',
+  Error = 'error',
+}
+
+export enum AppActorStore {
+  PlayStore = 'play_store',
+  AppStore = 'app_store',
+  Stripe = 'stripe',
+  Promotional = 'promotional',
+  Unknown = 'unknown',
+}
+
+export enum AppActorPackageType {
+  Weekly = 'weekly',
+  Monthly = 'monthly',
+  TwoMonth = 'two_month',
+  ThreeMonth = 'three_month',
+  SixMonth = 'six_month',
+  Annual = 'annual',
+  Lifetime = 'lifetime',
+  Consumable = 'consumable',
+  Custom = 'custom',
+}
+
+export enum AppActorProductType {
+  Subscription = 'subscription',
+  NonRenewingSubscription = 'non_renewing_subscription',
+  NonConsumable = 'non_consumable',
+  Consumable = 'consumable',
+  Unknown = 'unknown',
+}
+
+export enum AppActorOwnershipType {
+  Purchased = 'purchased',
+  FamilyShared = 'family_shared',
+  Promotional = 'promotional',
+  Unknown = 'unknown',
+}
+
+export enum AppActorPeriodType {
+  Weekly = 'weekly',
+  Monthly = 'monthly',
+  TwoMonth = 'two_month',
+  ThreeMonth = 'three_month',
+  SixMonth = 'six_month',
+  Annual = 'annual',
+  Lifetime = 'lifetime',
+  Normal = 'normal',
+  Trial = 'trial',
+  Intro = 'intro',
+  Unknown = 'unknown',
+}
+
+export enum AppActorSubscriptionStatus {
+  Active = 'active',
+  GracePeriod = 'grace_period',
+  BillingRetry = 'billing_retry',
+  Paused = 'paused',
+  OnHold = 'on_hold',
+  Expired = 'expired',
+  Revoked = 'revoked',
+  Upgraded = 'upgraded',
+  Unknown = 'unknown',
+}
+
+export enum AppActorCancellationReason {
+  CustomerCancelled = 'customer_cancelled',
+  DeveloperCancelled = 'developer_cancelled',
+  Unknown = 'unknown',
+}
+
+export enum AppActorConfigValueType {
+  Boolean = 'boolean',
+  Number = 'number',
+  String = 'string',
+  Json = 'json',
+  Unknown = 'unknown',
+}
+
+export enum AppActorStoreCapability {
+  Purchases = 'purchases',
+  Subscriptions = 'subscriptions',
+  InAppProducts = 'in_app_products',
+  PurchaseHistory = 'purchase_history',
+  Storefront = 'storefront',
+}
+
+export enum AppActorSubscriptionReplacementMode {
+  WithTimeProration = 'with_time_proration',
+  ChargeProrated = 'charge_prorated',
+  WithoutProration = 'without_proration',
+  ChargeFullPrice = 'charge_full_price',
+  Deferred = 'deferred',
+}
+
+export enum AppActorPurchaseStatus {
+  Purchased = 'purchased',
+  Queued = 'queued',
+  Cancelled = 'cancelled',
+  Pending = 'pending',
+  Restored = 'restored',
+  Unknown = 'unknown',
+}
+
+export enum AppActorSubscriptionPeriodUnit {
+  Day = 'day',
+  Week = 'week',
+  Month = 'month',
+  Year = 'year',
+  Unknown = 'unknown',
+}
+
+export enum AppActorSubscriptionOfferType {
+  Introductory = 'introductory',
+  Promotional = 'promotional',
+  WinBack = 'winBack',
+  Unknown = 'unknown',
+}
+
+export enum AppActorOfferPaymentMode {
+  FreeTrial = 'freeTrial',
+  PayAsYouGo = 'payAsYouGo',
+  PayUpFront = 'payUpFront',
+  Unknown = 'unknown',
+}
+
+export enum AppActorRecurrenceMode {
+  InfiniteRecurring = 'infinite_recurring',
+  FiniteRecurring = 'finite_recurring',
+  NonRecurring = 'non_recurring',
+  Unknown = 'unknown',
+}
+
+export enum AppActorVerificationResult {
+  NotRequested = 'notRequested',
+  Verified = 'verified',
+  VerifiedOnDevice = 'verifiedOnDevice',
+  Failed = 'failed',
+}
+
+export enum AppActorIntegrationIdentifier {
+  AppsFlyerId = 'appsflyer_id',
+  AdjustAdid = 'adjust_adid',
+  AppMetricaDeviceId = 'appmetrica_device_id',
+  SingularDeviceId = 'singular_device_id',
+  Ga4AppInstanceId = 'ga4_app_instance_id',
+  AmplitudeDeviceId = 'amplitude_device_id',
+  AppMetricaProfileId = 'appmetrica_profile_id',
+  BranchDeveloperIdentity = 'branch_developer_identity',
+  MetaFbc = 'meta_fbc',
+  MetaFbp = 'meta_fbp',
+  Ga4ClientId = 'ga4_client_id',
+  OneSignalExternalId = 'onesignal_external_id',
+  BrazeExternalId = 'braze_external_id',
+  PostHogDistinctId = 'posthog_distinct_id',
+  MixpanelDistinctId = 'mixpanel_distinct_id',
+  AmplitudeUserId = 'amplitude_user_id',
+}
+
+export enum AppActorIntegrationConsentPurpose {
+  Attribution = 'attribution',
+  Advertising = 'advertising',
+  AnalyticsIdentity = 'analytics_identity',
+}
+
+export enum AppActorIntegrationConsentDecision {
+  Granted = 'granted',
+  Denied = 'denied',
+}
+
+export enum AppActorIntegrationEnvironment {
+  Production = 'production',
+  Sandbox = 'sandbox',
+}
+
+function fromEnumValue<T extends string>(
+  allowed: readonly T[],
+  value: unknown,
+  fallback: T,
+  aliases: Record<string, T> = {}
+): T {
+  if (typeof value !== 'string') {
+    return fallback;
+  }
+  if (allowed.includes(value as T)) {
+    return value as T;
+  }
+  return Object.prototype.hasOwnProperty.call(aliases, value)
+    ? aliases[value]!
+    : fallback;
+}
+
+export function parseStore(value: unknown): AppActorStore {
+  return fromEnumValue(
+    Object.values(AppActorStore),
+    value,
+    AppActorStore.Unknown,
+    {
+      playStore: AppActorStore.PlayStore,
+      appStore: AppActorStore.AppStore,
+    }
+  );
+}
+
+export function parsePackageType(value: unknown): AppActorPackageType {
+  return fromEnumValue(
+    Object.values(AppActorPackageType),
+    value,
+    AppActorPackageType.Custom,
+    {
+      two_months: AppActorPackageType.TwoMonth,
+      twoMonth: AppActorPackageType.TwoMonth,
+      three_months: AppActorPackageType.ThreeMonth,
+      threeMonth: AppActorPackageType.ThreeMonth,
+      six_months: AppActorPackageType.SixMonth,
+      sixMonth: AppActorPackageType.SixMonth,
+    }
+  );
+}
+
+export function parseProductType(value: unknown): AppActorProductType {
+  return fromEnumValue(
+    Object.values(AppActorProductType),
+    value,
+    AppActorProductType.Unknown,
+    {
+      nonConsumable: AppActorProductType.NonConsumable,
+    }
+  );
+}
+
+export function parseOwnershipType(value: unknown): AppActorOwnershipType {
+  return fromEnumValue(
+    Object.values(AppActorOwnershipType),
+    value,
+    AppActorOwnershipType.Unknown,
+    {
+      familyShared: AppActorOwnershipType.FamilyShared,
+    }
+  );
+}
+
+export function parsePeriodType(value: unknown): AppActorPeriodType {
+  return fromEnumValue(
+    Object.values(AppActorPeriodType),
+    value,
+    AppActorPeriodType.Unknown,
+    {
+      twoMonth: AppActorPeriodType.TwoMonth,
+      threeMonth: AppActorPeriodType.ThreeMonth,
+      sixMonth: AppActorPeriodType.SixMonth,
+    }
+  );
+}
+
+export function parseSubscriptionStatus(value: unknown): AppActorSubscriptionStatus {
+  return fromEnumValue(
+    Object.values(AppActorSubscriptionStatus),
+    value,
+    AppActorSubscriptionStatus.Unknown,
+    {
+      grace: AppActorSubscriptionStatus.GracePeriod,
+      gracePeriod: AppActorSubscriptionStatus.GracePeriod,
+      billingRetry: AppActorSubscriptionStatus.BillingRetry,
+      onHold: AppActorSubscriptionStatus.OnHold,
+    }
+  );
+}
+
+export function parseCancellationReason(value: unknown): AppActorCancellationReason {
+  return fromEnumValue(
+    Object.values(AppActorCancellationReason),
+    value,
+    AppActorCancellationReason.Unknown,
+    {
+      customerCancelled: AppActorCancellationReason.CustomerCancelled,
+      developerCancelled: AppActorCancellationReason.DeveloperCancelled,
+    }
+  );
+}
+
+function parseConfigValueType(value: unknown): AppActorConfigValueType {
+  return fromEnumValue(
+    Object.values(AppActorConfigValueType),
+    value,
+    AppActorConfigValueType.Unknown
+  );
+}
+
+export function parseStoreCapability(value: unknown): AppActorStoreCapability | null {
+  const parsed = fromEnumValue(
+    Object.values(AppActorStoreCapability),
+    value,
+    '' as AppActorStoreCapability,
+    {
+      inAppProducts: AppActorStoreCapability.InAppProducts,
+      purchaseHistory: AppActorStoreCapability.PurchaseHistory,
+    }
+  );
+  return parsed || null;
+}
+
+export function parsePurchaseStatus(value: unknown): AppActorPurchaseStatus {
+  if (value === 'success') {
+    return AppActorPurchaseStatus.Purchased;
+  }
+  return fromEnumValue(
+    Object.values(AppActorPurchaseStatus),
+    value,
+    AppActorPurchaseStatus.Unknown
+  );
+}
+
+export function parseVerificationResult(value: unknown): AppActorVerificationResult {
+  return fromEnumValue(
+    Object.values(AppActorVerificationResult),
+    value,
+    AppActorVerificationResult.NotRequested
+  );
+}
+
+export function parseSubscriptionPeriodUnit(
+  value: unknown
+): AppActorSubscriptionPeriodUnit {
+  if (typeof value !== 'string') {
+    return AppActorSubscriptionPeriodUnit.Unknown;
+  }
+  return fromEnumValue(
+    Object.values(AppActorSubscriptionPeriodUnit),
+    value.toLowerCase(),
+    AppActorSubscriptionPeriodUnit.Unknown
+  );
+}
+
+export function parseSubscriptionOfferType(
+  value: unknown
+): AppActorSubscriptionOfferType {
+  return fromEnumValue(
+    Object.values(AppActorSubscriptionOfferType),
+    value,
+    AppActorSubscriptionOfferType.Unknown,
+    {
+      win_back: AppActorSubscriptionOfferType.WinBack,
+      winback: AppActorSubscriptionOfferType.WinBack,
+    }
+  );
+}
+
+export function parseOfferPaymentMode(value: unknown): AppActorOfferPaymentMode {
+  return fromEnumValue(
+    Object.values(AppActorOfferPaymentMode),
+    value,
+    AppActorOfferPaymentMode.Unknown,
+    {
+      free_trial: AppActorOfferPaymentMode.FreeTrial,
+      pay_as_you_go: AppActorOfferPaymentMode.PayAsYouGo,
+      discounted_recurring: AppActorOfferPaymentMode.PayAsYouGo,
+      discountedRecurring: AppActorOfferPaymentMode.PayAsYouGo,
+      pay_up_front: AppActorOfferPaymentMode.PayUpFront,
+      single_payment: AppActorOfferPaymentMode.PayUpFront,
+      singlePayment: AppActorOfferPaymentMode.PayUpFront,
+    }
+  );
+}
+
+export function parseRecurrenceMode(value: unknown): AppActorRecurrenceMode {
+  return fromEnumValue(
+    Object.values(AppActorRecurrenceMode),
+    value,
+    AppActorRecurrenceMode.Unknown,
+    {
+      infiniteRecurring: AppActorRecurrenceMode.InfiniteRecurring,
+      finiteRecurring: AppActorRecurrenceMode.FiniteRecurring,
+      nonRecurring: AppActorRecurrenceMode.NonRecurring,
+    }
+  );
+}
+
+export function appActorLogLevelWireValue(value: AppActorLogLevel): string {
+  return value;
+}
+
+export function appActorLogLevelFromString(value: string): AppActorLogLevel {
+  return fromEnumValue(
+    Object.values(AppActorLogLevel),
+    value,
+    AppActorLogLevel.Info
+  );
+}
+
+export function appActorStoreWireValue(value: AppActorStore): string {
+  return value;
+}
+
+export function appActorStoreFromString(value: string): AppActorStore {
+  return parseStore(value);
+}
+
+export function appActorPackageTypeWireValue(
+  value: AppActorPackageType
+): string {
+  return value;
+}
+
+export function appActorPackageTypeFromString(
+  value: string
+): AppActorPackageType {
+  return parsePackageType(value);
+}
+
+export function appActorProductTypeWireValue(
+  value: AppActorProductType
+): string {
+  return value;
+}
+
+export function appActorProductTypeFromString(
+  value: string
+): AppActorProductType {
+  return parseProductType(value);
+}
+
+export function appActorOwnershipTypeWireValue(
+  value: AppActorOwnershipType
+): string {
+  return value;
+}
+
+export function appActorOwnershipTypeFromString(
+  value: string
+): AppActorOwnershipType {
+  return parseOwnershipType(value);
+}
+
+export function appActorPeriodTypeWireValue(
+  value: AppActorPeriodType
+): string {
+  return value;
+}
+
+export function appActorPeriodTypeFromString(value: string): AppActorPeriodType {
+  return parsePeriodType(value);
+}
+
+export function appActorSubscriptionStatusWireValue(
+  value: AppActorSubscriptionStatus
+): string {
+  return value;
+}
+
+export function appActorSubscriptionStatusFromString(
+  value: string
+): AppActorSubscriptionStatus {
+  return parseSubscriptionStatus(value);
+}
+
+export function appActorCancellationReasonWireValue(
+  value: AppActorCancellationReason
+): string {
+  return value;
+}
+
+export function appActorCancellationReasonFromString(
+  value: string
+): AppActorCancellationReason {
+  return parseCancellationReason(value);
+}
+
+export function appActorConfigValueTypeWireValue(
+  value: AppActorConfigValueType
+): string {
+  return value;
+}
+
+export function appActorConfigValueTypeFromString(
+  value: string
+): AppActorConfigValueType {
+  return parseConfigValueType(value);
+}
+
+export function appActorStoreCapabilityWireValue(
+  value: AppActorStoreCapability
+): string {
+  return value;
+}
+
+export function appActorStoreCapabilityFromString(
+  value: string | null | undefined
+): AppActorStoreCapability | null {
+  if (value == null) {
+    return null;
+  }
+  return parseStoreCapability(value);
+}
+
+export function appActorSubscriptionReplacementModeWireValue(
+  value: AppActorSubscriptionReplacementMode
+): string {
+  return value;
+}
+
+export function appActorSubscriptionReplacementModeFromString(
+  value: string | null | undefined
+): AppActorSubscriptionReplacementMode | null {
+  if (value == null) {
+    return null;
+  }
+  const parsed = fromEnumValue(
+    Object.values(AppActorSubscriptionReplacementMode),
+    value,
+    '' as AppActorSubscriptionReplacementMode,
+    {
+      withTimeProration: AppActorSubscriptionReplacementMode.WithTimeProration,
+      chargeProrated: AppActorSubscriptionReplacementMode.ChargeProrated,
+      withoutProration: AppActorSubscriptionReplacementMode.WithoutProration,
+      chargeFullPrice: AppActorSubscriptionReplacementMode.ChargeFullPrice,
+    }
+  );
+  return parsed || null;
+}
+
+export function appActorPurchaseStatusWireValue(
+  value: AppActorPurchaseStatus
+): string {
+  return value;
+}
+
+export function appActorPurchaseStatusFromString(
+  value: string
+): AppActorPurchaseStatus {
+  return parsePurchaseStatus(value);
+}
+
+export function appActorVerificationResultWireValue(
+  value: AppActorVerificationResult
+): string {
+  return value;
+}
+
+export function appActorVerificationResultIsVerified(
+  value: AppActorVerificationResult
+): boolean {
+  return (
+    value === AppActorVerificationResult.Verified ||
+    value === AppActorVerificationResult.VerifiedOnDevice
+  );
+}
+
+export function appActorVerificationResultFromString(
+  value: string
+): AppActorVerificationResult {
+  return parseVerificationResult(value);
+}
+
+export function appActorSubscriptionPeriodUnitWireValue(
+  value: AppActorSubscriptionPeriodUnit
+): string {
+  return value;
+}
+
+export function appActorSubscriptionPeriodUnitFromString(
+  value: string
+): AppActorSubscriptionPeriodUnit {
+  return parseSubscriptionPeriodUnit(value);
+}
+
+export function appActorSubscriptionOfferTypeWireValue(
+  value: AppActorSubscriptionOfferType
+): string {
+  return value;
+}
+
+export function appActorSubscriptionOfferTypeFromString(
+  value: string
+): AppActorSubscriptionOfferType {
+  return parseSubscriptionOfferType(value);
+}
+
+export function appActorOfferPaymentModeWireValue(
+  value: AppActorOfferPaymentMode
+): string {
+  return value;
+}
+
+export function appActorOfferPaymentModeFromString(
+  value: string
+): AppActorOfferPaymentMode {
+  return parseOfferPaymentMode(value);
+}
+
+export function appActorRecurrenceModeWireValue(
+  value: AppActorRecurrenceMode
+): string {
+  return value;
+}
+
+export function appActorRecurrenceModeFromString(
+  value: string
+): AppActorRecurrenceMode {
+  return parseRecurrenceMode(value);
+}
+
+export function appActorIntegrationIdentifierWireValue(
+  value: AppActorIntegrationIdentifier
+): string {
+  return value;
+}
+
+export function appActorIntegrationIdentifierFromString(
+  value: string | null | undefined
+): AppActorIntegrationIdentifier | null {
+  if (value == null) {
+    return null;
+  }
+  const parsed = fromEnumValue(
+    Object.values(AppActorIntegrationIdentifier),
+    value,
+    '' as AppActorIntegrationIdentifier
+  );
+  return parsed || null;
+}
+
+export function appActorIntegrationConsentPurposeWireValue(
+  value: AppActorIntegrationConsentPurpose
+): string {
+  return value;
+}
+
+export function appActorIntegrationConsentPurposeFromString(
+  value: string | null | undefined
+): AppActorIntegrationConsentPurpose | null {
+  if (value == null) {
+    return null;
+  }
+  const parsed = fromEnumValue(
+    Object.values(AppActorIntegrationConsentPurpose),
+    value,
+    '' as AppActorIntegrationConsentPurpose
+  );
+  return parsed || null;
+}
+
+export function appActorIntegrationConsentDecisionWireValue(
+  value: AppActorIntegrationConsentDecision
+): string {
+  return value;
+}
+
+export function appActorIntegrationConsentDecisionFromString(
+  value: string | null | undefined
+): AppActorIntegrationConsentDecision | null {
+  if (value == null) {
+    return null;
+  }
+  const parsed = fromEnumValue(
+    Object.values(AppActorIntegrationConsentDecision),
+    value,
+    '' as AppActorIntegrationConsentDecision
+  );
+  return parsed || null;
+}
+
+export function appActorIntegrationEnvironmentWireValue(
+  value: AppActorIntegrationEnvironment
+): string {
+  return value;
+}
+
+export function appActorIntegrationEnvironmentFromString(
+  value: string | null | undefined
+): AppActorIntegrationEnvironment | null {
+  if (value == null) {
+    return null;
+  }
+  const parsed = fromEnumValue(
+    Object.values(AppActorIntegrationEnvironment),
+    value,
+    '' as AppActorIntegrationEnvironment
+  );
+  return parsed || null;
+}
+
+export class AppActorError extends Error {
+  readonly code: number;
+  readonly detail?: string;
+  readonly requestId?: string;
+  readonly scope?: string;
+  readonly retryAfterSeconds?: number;
+
+  static readonly codeNullResponse = 1097;
+  static readonly codeInvalidJson = 1098;
+  static readonly codeNativeBridge = 1099;
+  static readonly codeNotConfigured = 2001;
+  static readonly codeAlreadyConfigured = 2002;
+  static readonly codeValidation = 2003;
+  static readonly codeNotAvailable = 2004;
+  static readonly codeNetwork = 2005;
+  static readonly codeDecoding = 2006;
+  static readonly codeServer = 2007;
+  static readonly codeStoreProductsMissing = 2008;
+  static readonly codeCustomerNotFound = 2009;
+  static readonly codePurchaseFailed = 2010;
+  static readonly codeReceiptPostFailed = 2011;
+  static readonly codeReceiptQueuedForRetry = 2012;
+  static readonly codePurchaseInProgress = 2013;
+  static readonly codeProductNotAvailable = 2014;
+  static readonly codeSignatureVerification = 2015;
+  static readonly codeInvalidOffer = 2016;
+  static readonly codePurchaseIneligible = 2017;
+  static readonly codeUnknown = 2099;
+  static readonly codeScreenNotConfigured = 3001;
+  static readonly codeScreenTimeout = 3002;
+  static readonly codeScreenSkipped = 3003;
+  static readonly codeScreenAlreadyPresented = 3004;
+  static readonly codeScreenNoPresenter = 3005;
+  static readonly codeScreenFailed = 3006;
+  static readonly codeUnsupportedCapability = 3007;
+  static readonly codeProcessLost = 3008;
+
+  constructor(options: {
+    code: number;
+    message: string;
+    detail?: string;
+    requestId?: string;
+    scope?: string;
+    retryAfterSeconds?: number;
+  }) {
+    super(options.message);
+    this.name = 'AppActorError';
+    this.code = options.code;
+    this.detail = options.detail;
+    this.requestId = options.requestId;
+    this.scope = options.scope;
+    this.retryAfterSeconds = options.retryAfterSeconds;
+  }
+
+  get isPluginError(): boolean {
+    return this.code >= 1000 && this.code < 2000;
+  }
+
+  get isSdkError(): boolean {
+    return this.code >= 2000;
+  }
+
+  get isScreenError(): boolean {
+    return this.code >= 3000 && this.code < 4000;
+  }
+
+  get isTransient(): boolean {
+    return this.detail?.includes('transient=true') === true;
+  }
+
+  get isNotConfigured(): boolean {
+    return this.code === AppActorError.codeNotConfigured;
+  }
+
+  get isNetwork(): boolean {
+    return this.code === AppActorError.codeNetwork;
+  }
+
+  get isServer(): boolean {
+    return this.code === AppActorError.codeServer;
+  }
+
+  get isInvalidOffer(): boolean {
+    return this.code === AppActorError.codeInvalidOffer;
+  }
+
+  get isPurchaseIneligible(): boolean {
+    return this.code === AppActorError.codePurchaseIneligible;
+  }
+
+  get isPurchaseFailed(): boolean {
+    return this.code === AppActorError.codePurchaseFailed;
+  }
+
+  get isSignatureVerification(): boolean {
+    return this.code === AppActorError.codeSignatureVerification;
+  }
+
+  static fromJson(json: JsonObject): AppActorError {
+    return new AppActorError({
+      code: optionalInteger(json.code, 'code') ?? 0,
+      message: optionalString(json.message, 'message') ?? 'Unknown error',
+      detail: optionalString(json.detail, 'detail'),
+      requestId: optionalString(json.request_id, 'request_id'),
+      scope: optionalString(json.scope, 'scope'),
+      retryAfterSeconds: optionalNumber(
+        json.retry_after_seconds,
+        'retry_after_seconds'
+      ),
+    });
+  }
+}
+
+export class UnsupportedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnsupportedError';
+  }
+}
+
+export type AppActorIdentityTokenProvider = (
+  forceRefresh: boolean
+) => Promise<string | null | undefined> | string | null | undefined;
+
+export class AppActorOptions {
+  readonly logLevel?: AppActorLogLevel;
+  readonly integrationEnvironment?: AppActorIntegrationEnvironment;
+  readonly identityTokenProvider?: AppActorIdentityTokenProvider;
+
+  constructor(
+    logLevel?: AppActorLogLevel,
+    integrationEnvironment?: AppActorIntegrationEnvironment,
+    identityTokenProvider?: AppActorIdentityTokenProvider
+  );
+  constructor(options: {
+    logLevel?: AppActorLogLevel;
+    integrationEnvironment?: AppActorIntegrationEnvironment;
+    identityTokenProvider?: AppActorIdentityTokenProvider;
+  });
+  constructor(
+    logLevelOrOptions?:
+      | AppActorLogLevel
+      | {
+          logLevel?: AppActorLogLevel;
+          integrationEnvironment?: AppActorIntegrationEnvironment;
+          identityTokenProvider?: AppActorIdentityTokenProvider;
+        },
+    integrationEnvironment?: AppActorIntegrationEnvironment,
+    identityTokenProvider?: AppActorIdentityTokenProvider
+  ) {
+    if (isRecord(logLevelOrOptions)) {
+      this.logLevel = logLevelOrOptions.logLevel;
+      this.integrationEnvironment = logLevelOrOptions.integrationEnvironment;
+      this.identityTokenProvider = logLevelOrOptions.identityTokenProvider;
+    } else {
+      this.logLevel = logLevelOrOptions;
+      this.integrationEnvironment = integrationEnvironment;
+      this.identityTokenProvider = identityTokenProvider;
+    }
+  }
+
+  toJson(): JsonObject {
+    const json: JsonObject = {};
+    if (this.logLevel) {
+      json.log_level = this.logLevel;
+    }
+    if (this.integrationEnvironment != null) {
+      json.integration_environment = requireString(
+        this.integrationEnvironment,
+        'integrationEnvironment'
+      );
+    }
+    return json;
+  }
+}
+
+export class AppActorPlatformKeys {
+  constructor(
+    public readonly ios: string,
+    public readonly android: string
+  ) {}
+}
+
+export class AppActorAsaOptions {
+  constructor(
+    public readonly autoTrackPurchases = true,
+    public readonly trackInSandbox = false,
+    public readonly debugMode = false
+  ) {}
+
+  toJson(): JsonObject {
+    return {
+      auto_track_purchases: this.autoTrackPurchases,
+      track_in_sandbox: this.trackInSandbox,
+      debug_mode: this.debugMode,
+    };
+  }
+}
+
+export class AppActorSdkLogEvent {
+  constructor(
+    public readonly level: string,
+    public readonly message: string,
+    public readonly category: string,
+    public readonly timestamp: Date | null
+  ) {}
+
+  static fromJson(json: JsonObject): AppActorSdkLogEvent {
+    const rawTimestamp = optionalString(json.timestamp, 'timestamp');
+    const timestamp =
+      rawTimestamp != null && !Number.isNaN(Date.parse(rawTimestamp))
+        ? new Date(rawTimestamp)
+        : null;
+
+    return new AppActorSdkLogEvent(
+      optionalString(json.level, 'level') ?? '',
+      optionalString(json.message, 'message') ?? '',
+      optionalString(json.category, 'category') ?? '',
+      timestamp
+    );
+  }
+}
+
+export class AppActorStorefront {
+  constructor(
+    public readonly store: AppActorStore,
+    public readonly countryCode?: string
+  ) {}
+
+  static fromJson(json: JsonObject): AppActorStorefront {
+    return new AppActorStorefront(
+      parseStore(optionalString(json.store, 'store')),
+      optionalString(json.country_code, 'country_code')
+    );
+  }
+}
+
+export class AppActorAsaDiagnostics {
+  constructor(
+    public readonly attributionCompleted: boolean,
+    public readonly pendingPurchaseEventCount: number,
+    public readonly debugMode: boolean,
+    public readonly autoTrackPurchases: boolean,
+    public readonly trackInSandbox: boolean
+  ) {}
+
+  static fromJson(json: JsonObject): AppActorAsaDiagnostics {
+    return new AppActorAsaDiagnostics(
+      optionalBoolean(json.attribution_completed, 'attribution_completed') ??
+        false,
+      optionalInteger(
+        json.pending_purchase_event_count,
+        'pending_purchase_event_count'
+      ) ?? 0,
+      optionalBoolean(json.debug_mode, 'debug_mode') ?? false,
+      optionalBoolean(json.auto_track_purchases, 'auto_track_purchases') ??
+        false,
+      optionalBoolean(json.track_in_sandbox, 'track_in_sandbox') ?? false
+    );
+  }
+}
+
+export class AppActorRemoteConfigItem {
+  constructor(
+    public readonly key: string,
+    public readonly value: unknown,
+    public readonly valueType: AppActorConfigValueType
+  ) {}
+
+  get stringValue(): string | undefined {
+    return typeof this.value === 'string' ? this.value : undefined;
+  }
+
+  get boolValue(): boolean | undefined {
+    return typeof this.value === 'boolean' ? this.value : undefined;
+  }
+
+  get numberValue(): number | undefined {
+    return typeof this.value === 'number' ? this.value : undefined;
+  }
+
+  equals(other: unknown): boolean {
+    return (
+      other instanceof AppActorRemoteConfigItem &&
+      appActorModelEquals(this, other)
+    );
+  }
+
+  static fromJson(json: JsonObject): AppActorRemoteConfigItem {
+    return new AppActorRemoteConfigItem(
+      optionalString(json.key, 'key') ?? '',
+      json.value,
+      parseConfigValueType(
+        optionalString(json.value_type, 'value_type') ?? 'string'
+      )
+    );
+  }
+}
+
+export class AppActorRemoteConfigs {
+  constructor(public readonly items: AppActorRemoteConfigItem[] = []) {}
+
+  get(key: string): AppActorRemoteConfigItem | undefined {
+    return this.items.find((item) => item.key === key);
+  }
+
+  equals(other: unknown): boolean {
+    return (
+      other instanceof AppActorRemoteConfigs && appActorModelEquals(this, other)
+    );
+  }
+
+  static fromJson(json: JsonObject): AppActorRemoteConfigs {
+    return new AppActorRemoteConfigs(
+      Array.isArray(json.items)
+        ? json.items.map((entry) =>
+            AppActorRemoteConfigItem.fromJson(requireRecord(entry, 'items[]'))
+          )
+        : []
+    );
+  }
+}
