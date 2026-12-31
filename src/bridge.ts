@@ -76,8 +76,6 @@ export const METHOD_NAMES = {
   registerScreenAction: 'register_screen_action',
   unregisterScreenAction: 'unregister_screen_action',
   completeScreenAction: 'complete_screen_action',
-  setPermissionHandlerEnabled: 'set_permission_handler_enabled',
-  completePermissionRequest: 'complete_permission_request',
   setUrlOpenerEnabled: 'set_url_opener_enabled',
   completeUrlOpen: 'complete_url_open',
   recoverPresentation: 'recover_presentation',

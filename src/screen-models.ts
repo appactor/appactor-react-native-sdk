@@ -93,6 +93,7 @@ export type AppActorScreenRestoreOutcome =
     }
   | {
       status: 'failed';
+      code?: string | null;
       message: string;
     }
   | {
@@ -205,7 +206,6 @@ export type AppActorScreenUrlOpener = (
 export const SCREEN_UI_EVENTS = {
   screenEvent: 'screen_event',
   actionRequested: 'screen_action_requested',
-  permissionRequested: 'screen_permission_requested',
   urlOpenRequested: 'screen_url_open_requested',
 } as const;
 
@@ -345,7 +345,11 @@ function parseRestoreOutcome(json: JsonObject): AppActorScreenRestoreOutcome {
     case 'cancelled':
       return { status: 'cancelled' };
     case 'failed':
-      return { status: 'failed', message: message ?? '' };
+      return {
+        status: 'failed',
+        code: optionalString(json.code, 'code') ?? null,
+        message: message ?? '',
+      };
     default:
       return {
         status: 'unknown',
