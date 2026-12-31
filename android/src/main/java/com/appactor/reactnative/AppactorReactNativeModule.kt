@@ -32,7 +32,22 @@ class AppactorReactNativeModule(
 
   override fun execute(method: String, payload: String, promise: Promise) {
     syncCurrentActivity()
-    val decision = prepareOwnershipCall(method, payload, this)
+    // Enqueue ownership changes and teardown in the same order on the plugin's main queue.
+    when (method) {
+      "register_screen_action", "unregister_screen_action", "set_url_opener_enabled",
+      "set_identity_token_provider_enabled" -> synchronized(instancesLock) {
+        val decision = if (invalidated) {
+          OwnershipDecision.SHORT_CIRCUIT
+        } else {
+          prepareOwnershipCallLocked(method, payload, this)
+        }
+        dispatch(method, payload, promise, decision)
+      }
+      else -> dispatch(method, payload, promise, OwnershipDecision.FORWARD)
+    }
+  }
+
+  private fun dispatch(method: String, payload: String, promise: Promise, decision: OwnershipDecision) {
     if (decision.shortCircuit) {
       postToUiThread(Runnable {
         promise.resolve(SUCCESS_TRUE_ENVELOPE)
@@ -108,6 +123,7 @@ class AppactorReactNativeModule(
   private fun emitEvent(eventName: String, jsonPayload: String) {
     UiThreadUtil.runOnUiThread {
       if (invalidated || !reactApplicationContext.hasActiveReactInstance()) {
+        completeUnavailable(eventName, jsonPayload)
         return@runOnUiThread
       }
 
@@ -125,14 +141,12 @@ class AppactorReactNativeModule(
   companion object {
     private const val SUCCESS_TRUE_ENVELOPE = """{"success":true}"""
     private const val EVENT_SCREEN_ACTION_REQUESTED = "screen_action_requested"
-    private const val EVENT_SCREEN_PERMISSION_REQUESTED = "screen_permission_requested"
     private const val EVENT_SCREEN_URL_OPEN_REQUESTED = "screen_url_open_requested"
     private const val EVENT_IDENTITY_TOKEN_REQUESTED = "identity_token_requested"
 
     private enum class ClaimKind {
       NONE,
       ACTION,
-      PERMISSION,
       URL_OPENER,
       IDENTITY_TOKEN_PROVIDER,
     }
@@ -156,7 +170,6 @@ class AppactorReactNativeModule(
     private val instancesLock = Any()
     private val liveInstances = mutableListOf<WeakReference<AppactorReactNativeModule>>()
     private val actionOwners = mutableMapOf<String, WeakReference<AppactorReactNativeModule>>()
-    private var permissionOwner: WeakReference<AppactorReactNativeModule>? = null
     private var urlOpenerOwner: WeakReference<AppactorReactNativeModule>? = null
     private var identityTokenProviderOwner: WeakReference<AppactorReactNativeModule>? = null
 
@@ -186,17 +199,21 @@ class AppactorReactNativeModule(
           val ref = it.get()
           ref == null || ref === instance
         }
-        actionOwners.entries.removeAll { (_, ref) ->
+        // Enqueue cleanup before a replacement bridge can claim the same handlers.
+        val releasedActions = actionOwners.filterValues { ref ->
           val owner = ref.get()
           owner == null || owner === instance
+        }.keys
+        for (name in releasedActions) {
+          actionOwners.remove(name)
+          val payload = JSONObject().put("name", name).toString()
+          AppActorUIPlugin.execute("unregister_screen_action", payload) {}
         }
-        val currentPermission = permissionOwner?.get()
-        if (currentPermission == null || currentPermission === instance) {
-          permissionOwner = null
-        }
-        val currentUrlOpener = urlOpenerOwner?.get()
-        if (currentUrlOpener == null || currentUrlOpener === instance) {
+        val opener = urlOpenerOwner
+        val currentUrlOpener = opener?.get()
+        if (opener != null && (currentUrlOpener == null || currentUrlOpener === instance)) {
           urlOpenerOwner = null
+          AppActorUIPlugin.execute("set_url_opener_enabled", """{"enabled":false}""") {}
         }
         var shouldDisableIdentityTokenProvider = false
         val currentIdentityTokenProvider = identityTokenProviderOwner?.get()
@@ -253,83 +270,58 @@ class AppactorReactNativeModule(
     }
 
     private fun deliverUiEvent(eventName: String, jsonPayload: String) {
-      when (eventName) {
+      val target = when (eventName) {
         EVENT_SCREEN_ACTION_REQUESTED -> {
-          val name = trimmedActionName(jsonPayload) ?: return
-          val target = synchronized(instancesLock) {
-            val owner = actionOwners[name]?.get()
-            if (owner == null) {
-              actionOwners.remove(name)
-            }
-            owner
-          }
-          target?.emitEvent(eventName, jsonPayload)
+          val name = trimmedActionName(jsonPayload)
+          synchronized(instancesLock) { actionOwners[name]?.get() }
         }
-        EVENT_SCREEN_PERMISSION_REQUESTED -> {
-          val target = synchronized(instancesLock) {
-            val owner = permissionOwner?.get()
-            if (owner == null) {
-              permissionOwner = null
-            }
-            owner
-          }
-          target?.emitEvent(eventName, jsonPayload)
-        }
-        EVENT_SCREEN_URL_OPEN_REQUESTED -> {
-          val target = synchronized(instancesLock) {
-            val owner = urlOpenerOwner?.get()
-            if (owner == null) {
-              urlOpenerOwner = null
-            }
-            owner
-          }
-          target?.emitEvent(eventName, jsonPayload)
-        }
-        else -> fanOutEvent(eventName, jsonPayload)
+        EVENT_SCREEN_URL_OPEN_REQUESTED -> synchronized(instancesLock) { urlOpenerOwner?.get() }
+        else -> return fanOutEvent(eventName, jsonPayload)
+      }
+      if (target == null) {
+        completeUnavailable(eventName, jsonPayload)
+      } else {
+        target.emitEvent(eventName, jsonPayload)
       }
     }
 
-    private fun prepareOwnershipCall(
+    private fun completeUnavailable(eventName: String, jsonPayload: String) {
+      if (eventName != EVENT_SCREEN_ACTION_REQUESTED && eventName != EVENT_SCREEN_URL_OPEN_REQUESTED) return
+      val request = parseJsonObject(jsonPayload) ?: return
+      val callId = request.opt("call_id") as? String ?: return
+      val reply = JSONObject().put("call_id", callId)
+      if (eventName == EVENT_SCREEN_ACTION_REQUESTED) {
+        (request.opt("action_id") as? String)?.let { reply.put("action_id", it) }
+        reply.put("status", "unavailable")
+        AppActorUIPlugin.execute("complete_screen_action", reply.toString()) {}
+      } else {
+        reply.put("opened", false)
+        AppActorUIPlugin.execute("complete_url_open", reply.toString()) {}
+      }
+    }
+
+    private fun prepareOwnershipCallLocked(
       method: String,
       payload: String,
       caller: AppactorReactNativeModule,
-    ): OwnershipDecision = when (method) {
-      "register_screen_action" -> {
-        val name = trimmedActionName(payload) ?: return OwnershipDecision.FORWARD
-        synchronized(instancesLock) {
+    ): OwnershipDecision {
+      return when (method) {
+        "register_screen_action" -> {
+          val name = trimmedActionName(payload) ?: return OwnershipDecision.FORWARD
           actionOwners[name] = WeakReference(caller)
+          OwnershipDecision(false, ClaimKind.ACTION, name)
         }
-        OwnershipDecision(false, ClaimKind.ACTION, name)
-      }
-      "unregister_screen_action" -> {
-        val name = trimmedActionName(payload) ?: return OwnershipDecision.FORWARD
-        synchronized(instancesLock) {
+        "unregister_screen_action" -> {
+          val name = trimmedActionName(payload) ?: return OwnershipDecision.FORWARD
           val owner = actionOwners[name]?.get()
           if (owner != null && owner !== caller) {
             return OwnershipDecision.SHORT_CIRCUIT
           }
           actionOwners.remove(name)
+          OwnershipDecision.FORWARD
         }
-        OwnershipDecision.FORWARD
-      }
-      "set_permission_handler_enabled" -> {
-        val enabled = boolFlag("enabled", payload) ?: return OwnershipDecision.FORWARD
-        synchronized(instancesLock) {
-          if (enabled) {
-            permissionOwner = WeakReference(caller)
-            return OwnershipDecision(false, ClaimKind.PERMISSION, null)
-          }
-          val owner = permissionOwner?.get()
-          if (owner != null && owner !== caller) {
-            return OwnershipDecision.SHORT_CIRCUIT
-          }
-          permissionOwner = null
-        }
-        OwnershipDecision.FORWARD
-      }
-      "set_url_opener_enabled" -> {
-        val enabled = boolFlag("enabled", payload) ?: return OwnershipDecision.FORWARD
-        synchronized(instancesLock) {
+        "set_url_opener_enabled" -> {
+          val enabled = boolFlag("enabled", payload) ?: return OwnershipDecision.FORWARD
           if (enabled) {
             urlOpenerOwner = WeakReference(caller)
             return OwnershipDecision(false, ClaimKind.URL_OPENER, null)
@@ -339,12 +331,10 @@ class AppactorReactNativeModule(
             return OwnershipDecision.SHORT_CIRCUIT
           }
           urlOpenerOwner = null
+          OwnershipDecision.FORWARD
         }
-        OwnershipDecision.FORWARD
-      }
-      "set_identity_token_provider_enabled" -> {
-        val enabled = boolFlag("enabled", payload) ?: return OwnershipDecision.FORWARD
-        synchronized(instancesLock) {
+        "set_identity_token_provider_enabled" -> {
+          val enabled = boolFlag("enabled", payload) ?: return OwnershipDecision.FORWARD
           if (enabled) {
             identityTokenProviderOwner = WeakReference(caller)
             return OwnershipDecision(false, ClaimKind.IDENTITY_TOKEN_PROVIDER, null)
@@ -354,10 +344,10 @@ class AppactorReactNativeModule(
             return OwnershipDecision.SHORT_CIRCUIT
           }
           identityTokenProviderOwner = null
+          OwnershipDecision.FORWARD
         }
-        OwnershipDecision.FORWARD
+        else -> OwnershipDecision.FORWARD
       }
-      else -> OwnershipDecision.FORWARD
     }
 
     private fun finishOwnershipCall(
@@ -374,11 +364,6 @@ class AppactorReactNativeModule(
             val name = decision.actionName ?: return
             if (actionOwners[name]?.get() === caller) {
               actionOwners.remove(name)
-            }
-          }
-          ClaimKind.PERMISSION -> {
-            if (permissionOwner?.get() === caller) {
-              permissionOwner = null
             }
           }
           ClaimKind.URL_OPENER -> {
@@ -430,8 +415,6 @@ class AppactorReactNativeModule(
       "register_screen_action",
       "unregister_screen_action",
       "complete_screen_action",
-      "set_permission_handler_enabled",
-      "complete_permission_request",
       "set_url_opener_enabled",
       "complete_url_open",
       "recover_presentation",

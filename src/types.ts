@@ -1,4 +1,4 @@
-export const appActorReactNativeVersion = '0.1.9';
+export const appActorReactNativeVersion = '0.1.10';
 
 export type JsonObject = Record<string, unknown>;
 export type JsonMap<T> = Record<string, T>;
