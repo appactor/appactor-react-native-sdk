@@ -8,21 +8,21 @@ This package mirrors the current AppActor Flutter SDK surface as closely as poss
 - iOS `16.0+`
 - Android `minSdk 26`
 - Native dependencies:
-  - iOS `AppActorPlugin 0.1.16`
-  - Android `com.appactor.sdk:appactor-plugin:0.1.15`
+  - iOS `AppActorPlugin 0.1.17`
+  - Android `com.appactor.sdk:appactor-plugin:0.1.16`
 
 ## Installation
 
 If you use `appactor-react-native`, uninstall it first and update your imports to `@appactor/react-native`. The [native Android bridge](https://central.sonatype.com/artifact/com.appactor.sdk/appactor-plugin) is resolved by Gradle.
 
 ```sh
-npm install @appactor/react-native@0.1.11
+npm install @appactor/react-native@0.1.12
 ```
 
 or
 
 ```sh
-yarn add @appactor/react-native@0.1.11
+yarn add @appactor/react-native@0.1.12
 ```
 
 ### iOS with Swift Package Manager
@@ -50,7 +50,7 @@ npx react-native run-ios
 ```
 
 The [manifest](Package.swift) uses React Native's generated local packages and pins
-`AppActorPlugin` to `0.1.16`. Install the bridge through the JavaScript package so React Native
+`AppActorPlugin` to `0.1.17`. Install the bridge through the JavaScript package so React Native
 can supply its generated headers. The [example configuration](example/react-native.config.js)
 shows the required iOS entry.
 
