@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.12
+
+- Added the `answers_collected` screen event and exposed `answers` to custom action handlers.
+- Fixed an iOS hang when a screen requests a custom action or URL open after React Native stops observing events.
+- Auto-dismiss now retries on the next qualifying purchase or restore event after a failed dismissal. `dismiss()` can also close a native screen after a JavaScript reload.
+- Updated the native SDKs to iOS `0.1.17` and Android `0.1.16`.
+
 ## 0.1.9
 
 - Updated native iOS (`AppActorPlugin`) pin to `0.1.14` and Android (`com.appactor.sdk:appactor-plugin`) pin to `0.1.13`, including native SDK stability improvements and 2-phase priority-lane media preload with URL-level image in-flight coalescing.

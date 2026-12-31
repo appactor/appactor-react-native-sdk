@@ -29,7 +29,7 @@ import {
   AppActorError,
   asBoolean,
   asString,
-  isRecord,
+  ensureRecord,
   requireRecord,
   requireString,
   type AppActorEventSubscription,
@@ -327,20 +327,18 @@ export class AppActorUI {
     );
   }
 
-  /**
-   * Dismisses the active tracked screen presentation, if any.
-   * Returns `false` when no presentation is tracked or if native dismissal fails.
-   */
-  async dismiss(): Promise<boolean> {
-    const presentationId = this.getActivePresentationId();
-    if (presentationId === undefined) {
-      return false;
-    }
+  /** Dismisses the active screen, even when JS has lost its ID after a reload. */
+  dismiss(): Promise<boolean> {
+    return this.dismissNative(this.getActivePresentationId());
+  }
+
+  private async dismissNative(presentationId: string | undefined): Promise<boolean> {
     try {
-      const response = await execute(METHOD_NAMES.dismissScreen, {
-        presentation_id: presentationId,
-      });
-      return asBoolean(response.dismissed) === true;
+      const response = await execute(
+        METHOD_NAMES.dismissScreen,
+        presentationId === undefined ? {} : { presentation_id: presentationId }
+      );
+      return response.dismissed === true;
     } catch {
       return false;
     }
@@ -472,9 +470,7 @@ export class AppActorUI {
         'presentation_id'
       );
       if (generation !== this.presentationGeneration) {
-        void execute(METHOD_NAMES.dismissScreen, {
-          presentation_id: presentationId,
-        }).catch(() => undefined);
+        void this.dismissNative(presentationId);
         return;
       }
       const entry: PresentationEntry = {
@@ -569,9 +565,11 @@ export class AppActorUI {
       shouldAutoDismiss(event)
     ) {
       entry.autoDismissRequested = true;
-      void execute(METHOD_NAMES.dismissScreen, {
-        presentation_id: entry.presentationId,
-      }).catch(() => undefined);
+      void this.dismissNative(entry.presentationId).then((dismissed) => {
+        if (!dismissed && this.presentations.get(entry.presentationId) === entry) {
+          entry.autoDismissRequested = false;
+        }
+      });
     }
   }
 
@@ -648,7 +646,8 @@ export class AppActorUI {
           actionId: actionId ?? '',
           name,
           screenId: asString(payload.screen_id) ?? '',
-          params: isRecord(payload.params) ? payload.params : {},
+          params: ensureRecord(payload.params),
+          answers: ensureRecord(payload.answers),
           payload: asString(payload.payload) ?? null,
         });
         result = normalizeActionResult(rawResult);
