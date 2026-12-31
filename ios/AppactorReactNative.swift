@@ -15,8 +15,6 @@ final class AppactorReactNative: RCTEventEmitter {
         "register_screen_action",
         "unregister_screen_action",
         "complete_screen_action",
-        "set_permission_handler_enabled",
-        "complete_permission_request",
         "set_url_opener_enabled",
         "complete_url_open",
         "recover_presentation",
@@ -34,14 +32,15 @@ final class AppactorReactNative: RCTEventEmitter {
 
     private enum OwnershipClaim {
         case action(String)
-        case permission
         case urlOpener
         case identityTokenProvider
     }
 
     private struct UnregisterResult {
-        let shouldStopEventListening: Bool
-        let shouldDisableIdentityTokenProvider: Bool
+        var actionNames: [String] = []
+        var shouldDisableUrlOpener = false
+        var shouldDisableIdentityTokenProvider = false
+        var shouldStopEventListening = false
     }
 
     private enum OwnershipDecision {
@@ -72,7 +71,6 @@ final class AppactorReactNative: RCTEventEmitter {
     private static let eventRelay = EventRelay()
     private static var liveInstances: [WeakInstance] = []
     private static var actionOwners: [String: WeakInstance] = [:]
-    private static var permissionOwner: WeakInstance?
     private static var urlOpenerOwner: WeakInstance?
     private static var identityTokenProviderOwner: WeakInstance?
 
@@ -97,40 +95,35 @@ final class AppactorReactNative: RCTEventEmitter {
 
     private static func unregisterInstanceLocked(id: ObjectIdentifier) -> UnregisterResult {
         liveInstances.removeAll { $0.value == nil || $0.id == id }
-        actionOwners = actionOwners.filter { $0.value.value != nil && $0.value.id != id }
-        if permissionOwner?.value == nil || permissionOwner?.id == id {
-            permissionOwner = nil
+        var result = UnregisterResult()
+        // A weak reference can already be nil when deinit runs. Keep the owner ID.
+        result.actionNames = actionOwners.compactMap { name, owner in
+            owner.id == id || owner.value == nil ? name : nil
         }
-        if urlOpenerOwner?.value == nil || urlOpenerOwner?.id == id {
+        for name in result.actionNames {
+            actionOwners.removeValue(forKey: name)
+        }
+        if let owner = urlOpenerOwner, owner.id == id || owner.value == nil {
             urlOpenerOwner = nil
+            result.shouldDisableUrlOpener = true
         }
-        var shouldDisableIdentityTokenProvider = false
         if let owner = identityTokenProviderOwner {
             if owner.id == id {
                 identityTokenProviderOwner = nil
-                shouldDisableIdentityTokenProvider = true
+                result.shouldDisableIdentityTokenProvider = true
             } else if owner.value == nil {
                 identityTokenProviderOwner = nil
             }
         }
-        guard liveInstances.isEmpty else {
-            return UnregisterResult(
-                shouldStopEventListening: false,
-                shouldDisableIdentityTokenProvider: shouldDisableIdentityTokenProvider
-            )
-        }
-        var shouldStopListening = false
+        guard liveInstances.isEmpty else { return result }
         if AppActorPlugin.shared.delegate === eventRelay {
             AppActorPlugin.shared.delegate = nil
-            shouldStopListening = true
+            result.shouldStopEventListening = true
         }
         if AppActorUIPlugin.shared.delegate === eventRelay {
             AppActorUIPlugin.shared.delegate = nil
         }
-        return UnregisterResult(
-            shouldStopEventListening: shouldStopListening,
-            shouldDisableIdentityTokenProvider: shouldDisableIdentityTokenProvider
-        )
+        return result
     }
 
     private static func shouldDisableIdentityTokenProvider() -> Bool {
@@ -160,8 +153,9 @@ final class AppactorReactNative: RCTEventEmitter {
                 return .forward(nil)
             }
             stateLock.lock()
+            defer { stateLock.unlock() }
+            guard !owner.isTornDown else { return .shortCircuit(successTrueEnvelope) }
             actionOwners[name] = WeakInstance(owner)
-            stateLock.unlock()
             return .forward(.action(name))
 
         case "unregister_screen_action":
@@ -169,30 +163,12 @@ final class AppactorReactNative: RCTEventEmitter {
                 return .forward(nil)
             }
             stateLock.lock()
+            defer { stateLock.unlock() }
+            guard !owner.isTornDown else { return .shortCircuit(successTrueEnvelope) }
             if let current = actionOwners[name]?.value, current !== owner {
-                stateLock.unlock()
                 return .shortCircuit(successTrueEnvelope)
             }
             actionOwners.removeValue(forKey: name)
-            stateLock.unlock()
-            return .forward(nil)
-
-        case "set_permission_handler_enabled":
-            guard let enabled = strictBool(named: "enabled", from: payload) else {
-                return .forward(nil)
-            }
-            stateLock.lock()
-            if enabled {
-                permissionOwner = WeakInstance(owner)
-                stateLock.unlock()
-                return .forward(.permission)
-            }
-            if let current = permissionOwner?.value, current !== owner {
-                stateLock.unlock()
-                return .shortCircuit(successTrueEnvelope)
-            }
-            permissionOwner = nil
-            stateLock.unlock()
             return .forward(nil)
 
         case "set_url_opener_enabled":
@@ -200,17 +176,16 @@ final class AppactorReactNative: RCTEventEmitter {
                 return .forward(nil)
             }
             stateLock.lock()
+            defer { stateLock.unlock() }
+            guard !owner.isTornDown else { return .shortCircuit(successTrueEnvelope) }
             if enabled {
                 urlOpenerOwner = WeakInstance(owner)
-                stateLock.unlock()
                 return .forward(.urlOpener)
             }
             if let current = urlOpenerOwner?.value, current !== owner {
-                stateLock.unlock()
                 return .shortCircuit(successTrueEnvelope)
             }
             urlOpenerOwner = nil
-            stateLock.unlock()
             return .forward(nil)
 
         case "set_identity_token_provider_enabled":
@@ -218,17 +193,16 @@ final class AppactorReactNative: RCTEventEmitter {
                 return .forward(nil)
             }
             stateLock.lock()
+            defer { stateLock.unlock() }
+            guard !owner.isTornDown else { return .shortCircuit(successTrueEnvelope) }
             if enabled {
                 identityTokenProviderOwner = WeakInstance(owner)
-                stateLock.unlock()
                 return .forward(.identityTokenProvider)
             }
             if let current = identityTokenProviderOwner?.value, current !== owner {
-                stateLock.unlock()
                 return .shortCircuit(successTrueEnvelope)
             }
             identityTokenProviderOwner = nil
-            stateLock.unlock()
             return .forward(nil)
 
         default:
@@ -249,10 +223,6 @@ final class AppactorReactNative: RCTEventEmitter {
             if actionOwners[name]?.id == ownerId {
                 actionOwners.removeValue(forKey: name)
             }
-        case .permission:
-            if permissionOwner?.id == ownerId {
-                permissionOwner = nil
-            }
         case .urlOpener:
             if urlOpenerOwner?.id == ownerId {
                 urlOpenerOwner = nil
@@ -266,31 +236,19 @@ final class AppactorReactNative: RCTEventEmitter {
 
     private static func deliverEvent(name eventName: String, json jsonString: String) {
         switch eventName {
-        case "screen_action_requested":
-            guard let name = trimmedActionName(from: jsonString) else { return }
-            stateLock.lock()
-            let target = actionOwners[name]?.value
-            if target == nil {
-                actionOwners.removeValue(forKey: name)
+        case "screen_action_requested", "screen_url_open_requested":
+            let target: AppactorReactNative?
+            if eventName == "screen_action_requested" {
+                let name = trimmedActionName(from: jsonString)
+                target = stateLock.withLock { name.flatMap { actionOwners[$0]?.value } }
+            } else {
+                target = stateLock.withLock { urlOpenerOwner?.value }
             }
-            stateLock.unlock()
-            target?.forwardEvent(name: eventName, json: jsonString)
-        case "screen_permission_requested":
-            stateLock.lock()
-            let target = permissionOwner?.value
-            if target == nil {
-                permissionOwner = nil
+            guard let target else {
+                completeUnavailable(name: eventName, json: jsonString)
+                return
             }
-            stateLock.unlock()
-            target?.forwardEvent(name: eventName, json: jsonString)
-        case "screen_url_open_requested":
-            stateLock.lock()
-            let target = urlOpenerOwner?.value
-            if target == nil {
-                urlOpenerOwner = nil
-            }
-            stateLock.unlock()
-            target?.forwardEvent(name: eventName, json: jsonString)
+            target.forwardEvent(name: eventName, json: jsonString)
         case "identity_token_requested":
             stateLock.lock()
             let target = identityTokenProviderOwner?.value
@@ -308,6 +266,31 @@ final class AppactorReactNative: RCTEventEmitter {
                 target.forwardEvent(name: eventName, json: jsonString)
             }
         }
+    }
+
+    private static func completeUnavailable(name: String, json: String) {
+        guard name == "screen_action_requested" || name == "screen_url_open_requested",
+              let request = parseJsonObject(json),
+              let callId = request["call_id"] as? String else { return }
+        var reply: [String: Any] = ["call_id": callId]
+        let method: String
+        if name == "screen_action_requested" {
+            method = "complete_screen_action"
+            if let actionId = request["action_id"] as? String { reply["action_id"] = actionId }
+            reply["status"] = "unavailable"
+        } else {
+            method = "complete_url_open"
+            reply["opened"] = false
+        }
+        guard let payload = encodeJsonObject(reply) else { return }
+        Task { @MainActor in
+            _ = await AppActorUIPlugin.shared.execute(method: method, withJson: payload)
+        }
+    }
+
+    private static func encodeJsonObject(_ object: [String: Any]) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     private static func parseJsonObject(_ json: String) -> [String: Any]? {
@@ -364,10 +347,21 @@ final class AppactorReactNative: RCTEventEmitter {
         let result = Self.unregisterInstanceLocked(id: ObjectIdentifier(self))
         Self.stateLock.unlock()
 
-        guard result.shouldDisableIdentityTokenProvider || result.shouldStopEventListening else {
-            return
-        }
+        guard !result.actionNames.isEmpty || result.shouldDisableUrlOpener ||
+              result.shouldDisableIdentityTokenProvider || result.shouldStopEventListening else { return }
         Task { @MainActor in
+            // A replacement bridge may have claimed a handler before this task runs.
+            for name in result.actionNames {
+                guard Self.stateLock.withLock({ Self.actionOwners[name] == nil }),
+                      let payload = Self.encodeJsonObject(["name": name]) else { continue }
+                _ = await AppActorUIPlugin.shared.execute(method: "unregister_screen_action", withJson: payload)
+            }
+            if result.shouldDisableUrlOpener, Self.stateLock.withLock({ Self.urlOpenerOwner == nil }) {
+                _ = await AppActorUIPlugin.shared.execute(
+                    method: "set_url_opener_enabled",
+                    withJson: #"{"enabled":false}"#
+                )
+            }
             if result.shouldDisableIdentityTokenProvider,
                Self.shouldDisableIdentityTokenProvider() {
                 _ = await AppActorPlugin.shared.execute(
@@ -410,18 +404,16 @@ final class AppactorReactNative: RCTEventEmitter {
         resolve: @escaping RCTPromiseResolveBlock,
         reject: @escaping RCTPromiseRejectBlock
     ) {
-        let decision = Self.prepareOwnershipCall(method: method, payload: payload, owner: self)
-        if case let .shortCircuit(response) = decision {
-            runOnMainActor { resolve(response) }
-            return
-        }
-        let claim: OwnershipClaim?
-        if case let .forward(pendingClaim) = decision {
-            claim = pendingClaim
-        } else {
-            claim = nil
-        }
         Task { @MainActor in
+            let decision = Self.prepareOwnershipCall(method: method, payload: payload, owner: self)
+            let claim: OwnershipClaim?
+            switch decision {
+            case let .shortCircuit(response):
+                resolve(response)
+                return
+            case let .forward(pendingClaim):
+                claim = pendingClaim
+            }
             let response: String
             if Self.uiMethods.contains(method) {
                 response = await AppActorUIPlugin.shared.execute(method: method, withJson: payload)
@@ -437,7 +429,10 @@ final class AppactorReactNative: RCTEventEmitter {
 
     private func forwardEvent(name eventName: String, json jsonString: String) {
         runOnMainActor { [weak self] in
-            guard let self else { return }
+            guard let self, Self.stateLock.withLock({ !self.isTornDown }) else {
+                Self.completeUnavailable(name: eventName, json: jsonString)
+                return
+            }
             let event = ["name": eventName, "json": jsonString]
             if self.events.receive(event) {
                 self.sendEvent(withName: "appactor_event", body: event)
