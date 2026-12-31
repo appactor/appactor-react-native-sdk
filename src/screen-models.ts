@@ -1,6 +1,7 @@
 import {
   asBoolean,
   asString,
+  ensureRecord,
   isRecord,
   optionalInteger,
   optionalString,
@@ -29,6 +30,7 @@ export type AppActorScreenActionContext = {
   readonly name: string;
   readonly screenId: string;
   readonly params: Record<string, unknown>;
+  readonly answers: Record<string, unknown>;
   readonly payload: string | null;
 };
 
@@ -106,6 +108,11 @@ export type AppActorScreenRestoreOutcome =
 export type AppActorScreenEvent =
   | { type: 'presented'; presentationId: string }
   | { type: 'dismissed'; presentationId: string }
+  | {
+      type: 'answers_collected';
+      presentationId: string;
+      answers: Record<string, unknown>;
+    }
   | {
       type: 'purchase';
       presentationId: string;
@@ -369,6 +376,12 @@ export function parseScreenEvent(json: JsonObject): AppActorScreenEvent {
       return { type: 'presented', presentationId };
     case 'dismissed':
       return { type: 'dismissed', presentationId };
+    case 'answers_collected':
+      return {
+        type: 'answers_collected',
+        presentationId,
+        answers: ensureRecord(json.answers),
+      };
     case 'purchase':
       return {
         type: 'purchase',

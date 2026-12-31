@@ -434,8 +434,13 @@ final class AppactorReactNative: RCTEventEmitter {
                 return
             }
             let event = ["name": eventName, "json": jsonString]
-            if self.events.receive(event) {
+            switch self.events.receive(event) {
+            case .emit:
                 self.sendEvent(withName: "appactor_event", body: event)
+            case .buffered:
+                return
+            case .dropped:
+                Self.completeUnavailable(name: eventName, json: jsonString)
             }
         }
     }

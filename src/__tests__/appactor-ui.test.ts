@@ -384,10 +384,13 @@ describe('AppActorUI bridge', () => {
     });
   });
 
-  it('returns false from dismiss() when idle, sends presentation_id when presenting, handles errors, and waits for dismissed event', async () => {
-    await expect(AppActorUI.instance.dismiss()).resolves.toBe(false);
-    expect(mockExecute).not.toHaveBeenCalled();
+  it('dismisses the native screen without an ID after a JS reload', async () => {
+    mockExecute.mockResolvedValueOnce(success({ dismissed: true }));
+    await expect(AppActorUI.instance.dismiss()).resolves.toBe(true);
+    expect(mockExecute).toHaveBeenCalledWith('dismiss_screen', '{}');
+  });
 
+  it('sends presentation_id when presenting, handles errors, and waits for dismissed event', async () => {
     mockExecute
       .mockResolvedValueOnce(success({ presentation_id: 'pres_dismiss' }))
       .mockResolvedValueOnce(success({ dismissed: true }));
@@ -727,6 +730,30 @@ describe('AppActorUI bridge', () => {
     expect(AppActorUI.instance.isPresenting).toBe(true);
   });
 
+  it('retries auto-dismiss on the next qualifying event until native confirms dismissal', async () => {
+    mockExecute.mockResolvedValueOnce(success({ presentation_id: 'retry' }));
+    await AppActorUI.instance.presentPlacement('upgrade');
+    mockExecute.mockClear();
+    mockExecute
+      .mockRejectedValueOnce(new Error('bridge failed'))
+      .mockResolvedValueOnce(success({ dismissed: false }))
+      .mockResolvedValueOnce(success({ dismissed: true }));
+
+    for (const expectedCalls of [1, 2, 3, 3]) {
+      emitNative('screen_event', {
+        presentation_id: 'retry',
+        type: 'purchase',
+        outcome: 'success',
+      });
+      await flushAsync();
+      expect(mockExecute).toHaveBeenCalledTimes(expectedCalls);
+    }
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      'dismiss_screen',
+      JSON.stringify({ presentation_id: 'retry' })
+    );
+  });
+
   it('keeps global onEvent across configure() and resetActivePresentations(), clears it on resetForTesting()', async () => {
     const received: Array<{
       placementKey: string | null;
@@ -792,6 +819,29 @@ describe('AppActorUI bridge', () => {
     sub.remove();
   });
 
+  it('passes collected answers to screen listeners and custom actions', async () => {
+    const answers = { goals: ['fitness', 'sleep'], reminders: false, days: 3 };
+    const onEvent = jest.fn();
+    AppActorUI.instance.onScreenEvent.listen(onEvent);
+    const handler = jest.fn(() => ({ status: 'completed' as const }));
+    await AppActorUI.instance.registerScreenAction('save', handler);
+
+    emitNative('screen_event', {
+      presentation_id: 'p1',
+      type: 'answers_collected',
+      answers,
+    });
+    emitNative('screen_action_requested', { call_id: 'c1', name: 'save', answers });
+    await flushAsync();
+
+    expect(onEvent).toHaveBeenCalledWith({
+      type: 'answers_collected',
+      presentationId: 'p1',
+      answers,
+    });
+    expect(handler).toHaveBeenCalledWith(expect.objectContaining({ answers }));
+  });
+
   it('routes correlated custom action callbacks, guards throws, and completes missing actions as unavailable', async () => {
     const received: unknown[] = [];
     await AppActorUI.instance.registerScreenAction('open_docs', async (ctx) => {
@@ -847,6 +897,7 @@ describe('AppActorUI bridge', () => {
         name: 'open_docs',
         screenId: 'scr_1',
         params: { section: 'billing' },
+        answers: {},
         payload: null,
       },
     ]);
@@ -1221,8 +1272,9 @@ describe('AppActorUI bridge', () => {
 
     // Confirm late presentation was not registered as active.
     mockExecute.mockClear();
+    mockExecute.mockResolvedValueOnce(success({ dismissed: false }));
     await expect(AppActorUI.instance.dismiss()).resolves.toBe(false);
-    expect(mockExecute).not.toHaveBeenCalled();
+    expect(mockExecute).toHaveBeenCalledWith('dismiss_screen', '{}');
   });
 
   it('preserves unknown future purchase and restore outcomes instead of coercing to failed', () => {
