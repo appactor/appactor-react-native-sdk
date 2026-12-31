@@ -1,4 +1,5 @@
 import contract from '../../contract/bridge.json';
+import commerceFixtures from './fixtures/screen-commerce.json';
 import {
   afterEach,
   beforeEach,
@@ -791,7 +792,7 @@ describe('AppActorUI bridge', () => {
     sub.remove();
   });
 
-  it('routes correlated custom action callbacks, guards throws, ignores unknown actions, and supports unregister', async () => {
+  it('routes correlated custom action callbacks, guards throws, and completes missing actions as unavailable', async () => {
     const received: unknown[] = [];
     await AppActorUI.instance.registerScreenAction('open_docs', async (ctx) => {
       received.push(ctx);
@@ -803,7 +804,6 @@ describe('AppActorUI bridge', () => {
 
     mockExecute.mockClear();
 
-    // Unknown action must be ignored without calling complete_screen_action.
     emitNative('screen_action_requested', {
       call_id: 'call_unknown',
       action_id: 'act_0',
@@ -813,7 +813,15 @@ describe('AppActorUI bridge', () => {
       payload: null,
     });
     await flushAsync();
-    expect(mockExecute).not.toHaveBeenCalled();
+    expect(mockExecute).toHaveBeenCalledTimes(1);
+    expect(mockExecute).toHaveBeenCalledWith(
+      'complete_screen_action',
+      JSON.stringify({
+        call_id: 'call_unknown',
+        action_id: 'act_0',
+        status: 'unavailable',
+      })
+    );
 
     emitNative('screen_action_requested', {
       call_id: 'call_1',
@@ -878,7 +886,15 @@ describe('AppActorUI bridge', () => {
       payload: null,
     });
     await flushAsync();
-    expect(mockExecute).not.toHaveBeenCalled();
+    expect(mockExecute).toHaveBeenCalledTimes(1);
+    expect(mockExecute).toHaveBeenCalledWith(
+      'complete_screen_action',
+      JSON.stringify({
+        call_id: 'call_3',
+        action_id: 'act_3',
+        status: 'unavailable',
+      })
+    );
   });
 
   it('routes correlated URL open requests and guards throws', async () => {
@@ -933,6 +949,28 @@ describe('AppActorUI bridge', () => {
       'set_url_opener_enabled',
       JSON.stringify({ enabled: false })
     );
+
+    mockExecute.mockClear();
+    emitNative('screen_url_open_requested', {
+      call_id: 'url_after_unreg',
+      url: 'https://example.com/terms',
+    });
+    await flushAsync();
+    expect(mockExecute).toHaveBeenCalledTimes(1);
+    expect(mockExecute).toHaveBeenCalledWith(
+      'complete_url_open',
+      JSON.stringify({ call_id: 'url_after_unreg', opened: false })
+    );
+  });
+
+  it.each(commerceFixtures)('decodes $description', ({ wire, expected }) => {
+    const received: AppActorScreenEvent[] = [];
+    const sub = AppActorUI.instance.onScreenEvent.listen((event) => {
+      received.push(event);
+    });
+    emitNative('screen_event', wire);
+    sub.remove();
+    expect(received).toStrictEqual([expected]);
   });
 
   it('parses iOS and Android explicit-null purchase (9 keys) and restore (6 keys) payloads', () => {
@@ -1145,7 +1183,15 @@ describe('AppActorUI bridge', () => {
       payload: null,
     });
     await flushAsync();
-    expect(mockExecute).not.toHaveBeenCalled();
+    expect(mockExecute).toHaveBeenCalledTimes(1);
+    expect(mockExecute).toHaveBeenCalledWith(
+      'complete_screen_action',
+      JSON.stringify({
+        call_id: 'call_after_unreg',
+        action_id: 'act_after_unreg',
+        status: 'unavailable',
+      })
+    );
   });
 
   it('dismisses late preview presentation and does not store it when reset occurs mid-flight', async () => {

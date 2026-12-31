@@ -8,21 +8,21 @@ This package mirrors the current AppActor Flutter SDK surface as closely as poss
 - iOS `16.0+`
 - Android `minSdk 26`
 - Native dependencies:
-  - iOS `AppActorPlugin 0.1.14`
-  - Android `com.appactor.sdk:appactor-plugin:0.1.13`
+  - iOS `AppActorPlugin 0.1.16`
+  - Android `com.appactor.sdk:appactor-plugin:0.1.15`
 
 ## Installation
 
-If you use `appactor-react-native`, uninstall it first and update your imports to `@appactor/react-native`. The [native Android bridge](https://central.sonatype.com/artifact/com.appactor.sdk/appactor-plugin/0.1.13) is available on Maven Central.
+If you use `appactor-react-native`, uninstall it first and update your imports to `@appactor/react-native`. The [native Android bridge](https://central.sonatype.com/artifact/com.appactor.sdk/appactor-plugin) is resolved by Gradle.
 
 ```sh
-npm install @appactor/react-native@0.1.9
+npm install @appactor/react-native@0.1.11
 ```
 
 or
 
 ```sh
-yarn add @appactor/react-native@0.1.9
+yarn add @appactor/react-native@0.1.11
 ```
 
 ### iOS with Swift Package Manager
@@ -50,7 +50,7 @@ npx react-native run-ios
 ```
 
 The [manifest](Package.swift) uses React Native's generated local packages and pins
-`AppActorPlugin` to `0.1.14`. Install the bridge through the JavaScript package so React Native
+`AppActorPlugin` to `0.1.16`. Install the bridge through the JavaScript package so React Native
 can supply its generated headers. The [example configuration](example/react-native.config.js)
 shows the required iOS entry.
 
@@ -93,6 +93,26 @@ if (result.isPurchased) {
   // User dismissed the payment sheet.
 }
 ```
+
+## Screens and custom actions
+
+After configuring `AppActor.instance`, register each action by its name in the screen editor before presenting the placement.
+
+```ts
+import { Linking } from 'react-native';
+import { AppActorUI } from '@appactor/react-native';
+
+const ui = AppActorUI.instance;
+await ui.configure();
+await ui.registerScreenAction('open_settings', async () => {
+  await Linking.openSettings();
+  return { status: 'completed' };
+});
+
+await ui.presentPlacement('upgrade');
+```
+
+When your app no longer handles the action, call `await ui.unregisterScreenAction('open_settings')`.
 
 ## Offerings
 

@@ -634,36 +634,30 @@ export class AppActorUI {
 
   private async handleActionRequested(payload: JsonObject): Promise<void> {
     const callId = asString(payload.call_id);
-    const name = asString(payload.name)?.trim();
-    if (!callId || !name) {
+    if (!callId) {
       return;
     }
 
+    const name = asString(payload.name)?.trim() ?? '';
     const handler = this.actionHandlers.get(name);
-    if (!handler) {
-      return;
-    }
-
     const actionId = asString(payload.action_id);
-    const screenId = asString(payload.screen_id) ?? '';
-    const params = isRecord(payload.params) ? payload.params : {};
-    const actionPayload = asString(payload.payload) ?? null;
-
-    let result: AppActorScreenCustomActionResult;
-    try {
-      const rawResult = await handler({
-        actionId: actionId ?? '',
-        name,
-        screenId,
-        params,
-        payload: actionPayload,
-      });
-      result = normalizeActionResult(rawResult);
-    } catch (error) {
-      result = {
-        status: 'failed',
-        message: error instanceof Error ? error.message : String(error),
-      };
+    let result: AppActorScreenCustomActionResult = { status: 'unavailable' };
+    if (handler) {
+      try {
+        const rawResult = await handler({
+          actionId: actionId ?? '',
+          name,
+          screenId: asString(payload.screen_id) ?? '',
+          params: isRecord(payload.params) ? payload.params : {},
+          payload: asString(payload.payload) ?? null,
+        });
+        result = normalizeActionResult(rawResult);
+      } catch (error) {
+        result = {
+          status: 'failed',
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
     }
 
     const completion: JsonObject = {
@@ -688,25 +682,23 @@ export class AppActorUI {
   private async handleUrlOpenRequested(payload: JsonObject): Promise<void> {
     const callId = asString(payload.call_id);
     const url = asString(payload.url);
-    if (!callId || !url) {
+    if (!callId) {
       return;
     }
 
     const handler = this.urlOpener;
-    if (!handler) {
-      return;
-    }
-
     let opened = false;
-    try {
-      const result = await handler({
-        url,
-        isDeepLink: asBoolean(payload.is_deep_link) === true,
-        screenId: asString(payload.screen_id) ?? null,
-      });
-      opened = result === true;
-    } catch {
-      opened = false;
+    if (handler && url) {
+      try {
+        const result = await handler({
+          url,
+          isDeepLink: asBoolean(payload.is_deep_link) === true,
+          screenId: asString(payload.screen_id) ?? null,
+        });
+        opened = result === true;
+      } catch {
+        opened = false;
+      }
     }
 
     try {
